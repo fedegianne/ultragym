@@ -1,3 +1,4 @@
+import { createBackupTools } from "../backup.js";
 import { load, save } from './db.js';
 import * as M from './model.js';
 import { chart } from './charts.js';
@@ -19,6 +20,14 @@ let exerciseSearch = '', recordSearch = '', muscleFilter = '', recordMuscle = ''
 let recordId = null, recordTab = 'records', prRange = 'all', graphRange = '6', graphMetric = 'rm', relative = 'kg', gearFilter = {};
 let bwRange = '6', editWorkoutId = null, pickerContext = null, modalSubmit = null, modalInput = null, modalReturn = null;
 let toastTimeout, saving = false, timerVisualDeadline = null, pulseUntil = 0;
+const backups = createBackupTools({
+    slug: 'ultragym', name: 'UltraGYM', version: '1.1.0',
+    records: () => ({ exercises: state.exercises, workouts: state.workouts, bodyweights: state.bodyweights, gear: state.settings.gear, muscles: state.settings.muscles }),
+    hasRecords: () => Boolean(state.exercises.length || state.bodyweights.length || state.workouts.some(w => w.status === 'finished' || w.notes || w.exercises.some(e => e.sets.length || e.notes))),
+    snapshot: () => state,
+    exportNormal: () => downloadFile(`ultragym-${M.day()}.json`, JSON.stringify(state, null, 2), 'application/json'),
+    restore: () => $('#import-file').click(), extraExport: () => exportCSV(), refresh: () => render(),
+});
 const active = () => state.workouts.find(w => w.id === state.activeId);
 const exBy = id => state.exercises.find(e => e.id === id);
 const workoutBy = id => state.workouts.find(w => w.id === id);
@@ -92,6 +101,8 @@ function render() {
     document.documentElement.dataset.theme = state.settings.theme;
     const pages = { home, workout, calendar, records: recordsPage, exercises: exercisesPage, settings: settingsPage, bodyweight: bodyweightPage, workoutDetail };
     app.innerHTML = (pages[page] || home)();
+    if (page === "home") backups.reminder(app);
+    if (page === "settings") backups.settings($("#common-settings"));
     $('#nav').innerHTML = [['home', 'Home'], ['calendar', 'Calendar'], ['records', 'Records'], ['exercises', 'Exercises'], ['settings', 'Settings']].map(([p, l]) => `<button data-action="nav" data-value="${p}" ${page === p || (p === 'home' && ['workout', 'bodyweight'].includes(page)) || (p === 'calendar' && page === 'workoutDetail') ? 'aria-current="page"' : ''}>${icon(p)}${l}</button>`).join('');
     updateTimer();
 }
@@ -764,7 +775,7 @@ function bodyweightEditor(existing = null) {
 }
 function settingsPage() {
     const s = state.settings;
-    return pageTitle('Settings') + panel(`<h2>Appearance</h2>${segments([['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']], s.theme, 'theme')}`) + panel(`<h2>Units and calculations</h2><label>Weight unit<select data-setting="unit">${options([['kg', 'kg'], ['lb', 'lb']], s.unit)}</select></label><label>Distance unit<select data-setting="distanceUnit">${options([['m', 'Metres (m)'], ['ft', 'Feet (ft)']], s.distanceUnit)}</select></label><label>Estimated 1RM formula<select data-setting="formula">${options([['epley', 'Epley'], ['brzycki', 'Brzycki']], s.formula)}</select></label><label>Maximum reps for estimated 1RM<input data-setting="maxReps" inputmode="numeric" data-integer value="${s.maxReps}"></label><small>1–30 reps. Estimates are most reliable for low-repetition sets near failure.</small><label>Weight adjustment increment (${unit()})<input data-setting="increment" inputmode="decimal" data-decimal value="${s.increment}"></label><small>Only affects + / − buttons. Manual weights are unrestricted.</small>`) + panel(`<h2>Equipment</h2><small>Built-in equipment is always available. Archive custom equipment to preserve its history, or permanently delete it.</small>${s.gear.map(g => `<div class="row between"><span>${esc(g.name)}${g.archived ? ' (archived)' : ''}</span>${M.BUILTIN_GEAR.some(x => x.id === g.id) ? '<small>Built-in</small>' : `<div class="row wrap">${btn(g.archived ? 'Restore' : 'Archive', 'gear-toggle', '', g.id)}${btn('Delete permanently', 'gear-delete', 'danger', g.id)}</div>`}</div>`).join('')}${btn('＋ Add equipment', 'gear-add', 'wide')}`) + panel(`<h2>Muscle groups</h2><small>Customize the groups used to classify exercises.</small>${s.muscles.map(m => `<div class="row between wrap"><span>${esc(m)}</span><div class="row wrap">${btn('Rename', 'muscle-rename', '', m)}${btn('Delete', 'muscle-delete', 'danger', m)}</div></div>`).join('')}${btn('＋ Add muscle group', 'muscle-add', 'wide')}`) + panel(`<h2>Data and backups</h2><p class="muted">All records are stored on this device. Export backups regularly, especially before removing the app or clearing browser data.</p><div class="row wrap">${btn('Export JSON', 'export-json')}${btn('Restore JSON', 'import-json')}${btn('Export CSV', 'export-csv')}</div><input type="file" id="import-file" accept=".json,application/json" hidden><small>Restoring replaces all existing data.</small>`) + panel(`<h2>About UltraGYM</h2><p class="muted">Version 1.0.1 · Offline-first PWA</p><p class="muted">No accounts, advertising or cloud synchronization.</p>`) + panel(`<h2>Privacy &amp; Analytics</h2><p class="muted">Your personal workout records are stored locally on your device and are not uploaded to a server.</p><p class="muted">Cloudflare Web Analytics collects aggregate usage statistics without accessing your saved records or using tracking cookies.</p><a href="https://www.cloudflare.com/privacypolicy/" target="_blank" rel="noopener noreferrer">Cloudflare Privacy Policy</a>`);
+    return pageTitle('Settings') + panel(`<h2>Units and calculations</h2><label>Weight unit<select data-setting="unit">${options([['kg', 'kg'], ['lb', 'lb']], s.unit)}</select></label><label>Distance unit<select data-setting="distanceUnit">${options([['m', 'Metres (m)'], ['ft', 'Feet (ft)']], s.distanceUnit)}</select></label><label>Estimated 1RM formula<select data-setting="formula">${options([['epley', 'Epley'], ['brzycki', 'Brzycki']], s.formula)}</select></label><label>Maximum reps for estimated 1RM<input data-setting="maxReps" inputmode="numeric" data-integer value="${s.maxReps}"></label><small>1–30 reps. Estimates are most reliable for low-repetition sets near failure.</small><label>Weight adjustment increment (${unit()})<input data-setting="increment" inputmode="decimal" data-decimal value="${s.increment}"></label><small>Only affects + / − buttons. Manual weights are unrestricted.</small>`) + panel(`<h2>Equipment</h2><small>Built-in equipment is always available. Archive custom equipment to preserve its history, or permanently delete it.</small>${s.gear.map(g => `<div class="row between"><span>${esc(g.name)}${g.archived ? ' (archived)' : ''}</span>${M.BUILTIN_GEAR.some(x => x.id === g.id) ? '<small>Built-in</small>' : `<div class="row wrap">${btn(g.archived ? 'Restore' : 'Archive', 'gear-toggle', '', g.id)}${btn('Delete permanently', 'gear-delete', 'danger', g.id)}</div>`}</div>`).join('')}${btn('＋ Add equipment', 'gear-add', 'wide')}`) + panel(`<h2>Muscle groups</h2><small>Customize the groups used to classify exercises.</small>${s.muscles.map(m => `<div class="row between wrap"><span>${esc(m)}</span><div class="row wrap">${btn('Rename', 'muscle-rename', '', m)}${btn('Delete', 'muscle-delete', 'danger', m)}</div></div>`).join('')}${btn('＋ Add muscle group', 'muscle-add', 'wide')}`) + `<section class="common-settings-card"><h2>Appearance</h2><select data-setting="theme" aria-label="Appearance">${options([['auto','System'],['light','Light'],['dark','Dark']], s.theme)}</select></section><div id="common-settings" class="common-settings"></div><input type="file" id="import-file" accept=".json,application/json" hidden>`;
 }
 function downloadFile(name, text, type) {
     const url = URL.createObjectURL(new Blob([text], { type })), a = document.createElement('a');
@@ -1307,11 +1318,13 @@ document.addEventListener('change', async (e) => {
 try {
     const saved = await load();
     state = saved ? M.validate(saved) : M.defaults();
+    void backups.requestPersistence();
     resetDraft();
     render();
     setInterval(updateTimer, 250);
     document.addEventListener('visibilitychange', () => {
         if (!document.hidden) {
+            if (page === 'home') backups.reminder(app);
             if (page === 'workout' && active()?.date !== M.day())
                 render();
             else

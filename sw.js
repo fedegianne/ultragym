@@ -1,5 +1,5 @@
-const CACHE = 'ultragym-v2';
-const FILES = ['./', './index.html', './styles.css', './js/app.js', './js/model.js', './js/db.js', './js/charts.js', './manifest.json', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable.png'];
+const CACHE = 'ultragym-v3';
+const FILES = ['./', './index.html', './styles.css', './backup.js', './js/app.js', './js/model.js', './js/db.js', './js/charts.js', './manifest.json', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable.png'];
 self.addEventListener('install', event => {
     event.waitUntil((async () => {
         const cache = await caches.open(CACHE);

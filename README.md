@@ -1,6 +1,6 @@
 # UltraGYM
 
-Version 1.0.1 — personal, offline-first strength training log. No accounts, backend or advertisements. Cloudflare Web Analytics collects aggregate usage statistics without accessing local workout records. Designed for iPhone Home Screen installation, with the same muted green palette as To Buy.
+Version 1.1.0 — personal, offline-first strength training log. No accounts, backend or advertisements. Cloudflare Web Analytics collects aggregate usage statistics without accessing local workout records. Designed for iPhone Home Screen installation, with the same muted green palette as To Buy.
 
 ## Run locally
 
@@ -43,14 +43,6 @@ In the repository's Settings → Pages, select **Deploy from a branch**, branch 
 
 ## Testing
 
-Node.js 22 or compatible:
-
-```sh
-npm test
-```
-
-Tests cover model calculations, rep records, historical bodyweight, equipment filters, backup validation, set logging for all six measurement types, timestamp timer logic and past-workout resume restrictions. Application-logic tests use a minimal DOM stand-in, not a real browser.
-
 A real browser integration test was attempted during creation, but the container's managed Chromium blocked local navigation. iPhone Safari and installed-PWA behaviour are not yet verified. Suggested smoke test before using the app as your only workout log:
 
 1. Start a custom workout and create Squat. Log 100 kg × 5; confirm volume, sets, reps, e1RM and the countdown. Log another suggested set, expand details, and try decimals in reps (they must be rejected).
@@ -67,12 +59,19 @@ A real browser integration test was attempted during creation, but the container
 - `js/db.js`: IndexedDB snapshot persistence; write queue prevents out-of-order saves in the same instance.
 - `js/charts.js`: local SVG charts with date-scaled axes and selectable data points.
 - `sw.js`, `manifest.json`, `icons/`: installation and offline support.
-- `tests/`: dependency-free Node tests.
+- `backup.js`: shared emergency export and settings UI.
 
-For each functional or visual update, increment `CACHE` in `sw.js` (e.g. `ultragym-v2`), update the displayed version in Settings and commit/push. Reopening the installed app may be necessary to load the newly activated worker. Do not clear site data or uninstall an app holding your only copy of workout records. Export JSON regularly; JSON is the full backup, while CSV is a tabular set export.
+For each functional or visual update, increment `CACHE` in `sw.js` (e.g. `ultragym-v3`), update the displayed version in Settings and commit/push. Reopening the installed app may be necessary to load the newly activated worker. Do not clear site data or uninstall an app holding your only copy of workout records. Export JSON regularly; JSON is the full backup, while CSV is a tabular set export.
 
 This initial version is intended for one active browser/app instance at a time. Concurrent tabs do not coordinate data writes. No synchronization or automatic remote backup is implemented.
 
 ## Deferred
 
 Predefined training programs (Starting Strength, Juggernaut, Reverse Juggernaut, 5/3/1) and custom weekly programs; HeavySet migration; plate calculator; muscle group training statistics; achievements. Workouts have a reserved program field for future integration. No assisted exercises, warm-up classification, supersets, duplicate workouts, separate workout templates or calorie tracking.
+
+
+## Emergency backup reminder
+
+Settings → Data and backups offers a device-local reminder every day, every 7 days (default), every 30 days, or Never. The first reminder is due when records exist and no emergency export has been requested. Later reminders require both changed records and the selected interval to have elapsed. Later dismisses the reminder for the current launch/day. The app requests persistent browser storage where supported.
+
+The emergency export creates `ultragym-emergency.json` in the existing JSON backup format. Save it outside the app, preferably in Files or iCloud Drive, and replace the previous emergency file if prompted. The app cannot silently overwrite external files or verify that a download was saved. The displayed timestamp records the export request, not confirmation of a completed save. Normal dated exports are unchanged. Empty emergency exports are disabled; both backup types can be restored through Restore JSON. Reminder preferences and export fingerprints are stored separately on this device, not inside the exported records. Persistent storage is best effort, not a replacement for an external backup.
