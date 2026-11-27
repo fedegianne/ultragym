@@ -1,6 +1,6 @@
 # UltraGYM
 
-Version 1.1.0 — personal, offline-first strength training log. No accounts, backend or advertisements. Cloudflare Web Analytics collects aggregate usage statistics without accessing local workout records. Designed for iPhone Home Screen installation, with the same muted green palette as To Buy.
+Version 1.1.1 — personal, offline-first strength training log. No accounts, backend or advertisements. Cloudflare Web Analytics collects aggregate usage statistics without accessing local workout records. Designed for iPhone Home Screen installation, with the same muted green palette as To Buy.
 
 ## Run locally
 

@@ -1,4 +1,4 @@
-const CACHE = "ultragym-v4";
+const CACHE = "ultragym-v5";
 const FILES = [
   "./",
   "./index.html",

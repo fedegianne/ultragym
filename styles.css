@@ -778,3 +778,52 @@ td button {
 :root[data-theme="dark"] .common-settings-card a {
   color: #91cbb5;
 }
+
+/* Expandable settings cards */
+.settings-disclosure {
+  display: block;
+}
+.settings-disclosure > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 32px;
+  cursor: pointer;
+  list-style: none;
+}
+.settings-disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+.settings-disclosure > summary h2 {
+  margin: 0;
+  font-size: 18px;
+}
+.settings-disclosure > summary::after {
+  content: "";
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+  margin-right: 4px;
+  border-right: 2px solid var(--muted);
+  border-bottom: 2px solid var(--muted);
+  transform: rotate(45deg);
+}
+.settings-disclosure[open] > summary::after {
+  transform: rotate(225deg);
+}
+.settings-disclosure > summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+.settings-disclosure[open] > .settings-disclosure-body {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border, var(--line));
+}
+.settings-disclosure:not([open]) > .settings-disclosure-body {
+  display: none;
+}

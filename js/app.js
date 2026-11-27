@@ -77,7 +77,7 @@ let toastTimeout,
 const backups = createBackupTools({
   slug: "ultragym",
   name: "UltraGYM",
-  version: "1.1.0",
+  version: "1.1.1",
   records: () => ({
     exercises: state.exercises,
     workouts: state.workouts,
@@ -187,6 +187,11 @@ function icon(name) {
   return `<svg viewBox="0 0 24 24" aria-hidden="true">${paths[name]}</svg>`;
 }
 function render() {
+  const expandedSettings = new Set(
+    [...app.querySelectorAll("details[data-settings-section][open]")].map(
+      (section) => section.dataset.settingsSection,
+    ),
+  );
   document.documentElement.dataset.theme = state.settings.theme;
   const pages = {
     home,
@@ -200,7 +205,14 @@ function render() {
   };
   app.innerHTML = (pages[page] || home)();
   if (page === "home") backups.reminder(app);
-  if (page === "settings") backups.settings($("#common-settings"));
+  if (page === "settings") {
+    for (const section of app.querySelectorAll(
+      "details[data-settings-section]",
+    )) {
+      section.open = expandedSettings.has(section.dataset.settingsSection);
+    }
+    backups.settings($("#common-settings"));
+  }
   $("#nav").innerHTML = [
     ["home", "Home"],
     ["calendar", "Calendar"],
@@ -1464,12 +1476,17 @@ function bodyweightEditor(existing = null) {
     },
   );
 }
+function settingsDisclosure(key, title, content) {
+  return `<details class="panel settings-disclosure" data-settings-section="${key}"><summary><h2>${title}</h2></summary><div class="settings-disclosure-body">${content}</div></details>`;
+}
 function settingsPage() {
   const s = state.settings;
   return (
     pageTitle("Settings") +
-    panel(
-      `<h2>Units and calculations</h2><label>Weight unit<select data-setting="unit">${options(
+    settingsDisclosure(
+      "units",
+      "Units and calculations",
+      `<label>Weight unit<select data-setting="unit">${options(
         [
           ["kg", "kg"],
           ["lb", "lb"],
@@ -1489,11 +1506,15 @@ function settingsPage() {
         s.formula,
       )}</select></label><label>Maximum reps for estimated 1RM<input data-setting="maxReps" inputmode="numeric" data-integer value="${s.maxReps}"></label><small>1–30 reps. Estimates are most reliable for low-repetition sets near failure.</small><label>Weight adjustment increment (${unit()})<input data-setting="increment" inputmode="decimal" data-decimal value="${s.increment}"></label><small>Only affects + / − buttons. Manual weights are unrestricted.</small>`,
     ) +
-    panel(
-      `<h2>Equipment</h2><small>Built-in equipment is always available. Archive custom equipment to preserve its history, or permanently delete it.</small>${s.gear.map((g) => `<div class="row between"><span>${esc(g.name)}${g.archived ? " (archived)" : ""}</span>${M.BUILTIN_GEAR.some((x) => x.id === g.id) ? "<small>Built-in</small>" : `<div class="row wrap">${btn(g.archived ? "Restore" : "Archive", "gear-toggle", "", g.id)}${btn("Delete permanently", "gear-delete", "danger", g.id)}</div>`}</div>`).join("")}${btn("＋ Add equipment", "gear-add", "wide")}`,
+    settingsDisclosure(
+      "equipment",
+      "Equipment",
+      `<small>Built-in equipment is always available. Archive custom equipment to preserve its history, or permanently delete it.</small>${s.gear.map((g) => `<div class="row between"><span>${esc(g.name)}${g.archived ? " (archived)" : ""}</span>${M.BUILTIN_GEAR.some((x) => x.id === g.id) ? "<small>Built-in</small>" : `<div class="row wrap">${btn(g.archived ? "Restore" : "Archive", "gear-toggle", "", g.id)}${btn("Delete permanently", "gear-delete", "danger", g.id)}</div>`}</div>`).join("")}${btn("＋ Add equipment", "gear-add", "wide")}`,
     ) +
-    panel(
-      `<h2>Muscle groups</h2><small>Customize the groups used to classify exercises.</small>${s.muscles.map((m) => `<div class="row between wrap"><span>${esc(m)}</span><div class="row wrap">${btn("Rename", "muscle-rename", "", m)}${btn("Delete", "muscle-delete", "danger", m)}</div></div>`).join("")}${btn("＋ Add muscle group", "muscle-add", "wide")}`,
+    settingsDisclosure(
+      "muscles",
+      "Muscle groups",
+      `<small>Customize the groups used to classify exercises.</small>${s.muscles.map((m) => `<div class="row between wrap"><span>${esc(m)}</span><div class="row wrap">${btn("Rename", "muscle-rename", "", m)}${btn("Delete", "muscle-delete", "danger", m)}</div></div>`).join("")}${btn("＋ Add muscle group", "muscle-add", "wide")}`,
     ) +
     `<section class="common-settings-card"><h2>Appearance</h2><select data-setting="theme" aria-label="Appearance">${options(
       [
