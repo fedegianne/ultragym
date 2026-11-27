@@ -1,7 +1,7 @@
 import { createBackupTools } from "../backup.js";
 import { load, save } from "./db.js";
 import * as M from "./model.js";
-import { chart } from "./charts.js";
+import { chart, chartClick, chartKey } from "./charts.js";
 const $ = (s) => document.querySelector(s),
   app = $("#app"),
   modal = $("#modal");
@@ -65,6 +65,7 @@ let recordId = null,
   relative = "kg",
   gearFilter = {};
 let bwRange = "6",
+  bwHistoryLimit = 50,
   editWorkoutId = null,
   pickerContext = null,
   modalSubmit = null,
@@ -77,7 +78,7 @@ let toastTimeout,
 const backups = createBackupTools({
   slug: "ultragym",
   name: "UltraGYM",
-  version: "1.1.2",
+  version: "1.1.3",
   records: () => ({
     exercises: state.exercises,
     workouts: state.workouts,
@@ -168,6 +169,7 @@ function confirmDelete(text) {
 }
 function navigate(p) {
   page = p;
+  if (p === "bodyweight") bwHistoryLimit = 50;
   if (p === "records") recordId = null;
   render();
   window.scrollTo(0, 0);
@@ -237,9 +239,10 @@ function home() {
       .sort(
         (a, b) => b.date.localeCompare(a.date) || b.startedAt - a.startedAt,
       )[0];
-  const bw = [...state.bodyweights].sort((a, b) =>
-    b.date.localeCompare(a.date),
-  )[0];
+  const bw = state.bodyweights.reduce(
+    (latest, b) => (!latest || b.date > latest.date ? b : latest),
+    null,
+  );
   return (
     pageTitle("Home") +
     `<small>${esc(new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" }))}</small>` +
@@ -293,7 +296,7 @@ function suggested() {
   const w = active(),
     e = entryBy(w, currentEx),
     idx = e?.sets.length || 0;
-  const past = M.sessions(state, currentEx)
+  const past = M.sessions(state, currentEx, { includeBodyweight: false })
     .filter((s) => s.workout.id !== w?.id && s.workout.date <= w?.date)
     .at(-1);
   // The corresponding previous-workout set is preferred, then the preceding
@@ -308,7 +311,7 @@ function selectLiveExercise(id) {
   const e = entryBy(active(), id);
   const prev =
     e?.sets.at(-1) ||
-    M.sessions(state, id)
+    M.sessions(state, id, { includeBodyweight: false })
       .filter((s) => s.workout.date <= active().date)
       .at(-1)?.sets[0];
   draft.gear = (prev?.gear || []).filter((g) =>
@@ -446,9 +449,12 @@ function exerciseGraph(
   mode,
   { recent = false, range = "all", gear = {} } = {},
 ) {
-  let ss = M.sessions(state, ex.id, { includeActive: recent, gear }).filter(
-    (s) => s.workout.date >= M.cutoff(range),
-  );
+  const since = M.cutoff(range);
+  let ss = M.sessions(state, ex.id, {
+    includeActive: recent,
+    gear,
+    includeBodyweight: (mode === "bw" && canRelative(key)) || !!ex.includesBw,
+  }).filter((s) => s.workout.date >= since);
   if (recent) ss = ss.slice(-10);
   const points = ss.map((s) => ({
     date: s.workout.date,
@@ -705,7 +711,7 @@ async function logSet() {
 // of the current workout. No special record is manufactured for failed sets.
 function isNewRecord(w, ex, set) {
   const previous = [
-    ...M.sessions(state, ex.id)
+    ...M.sessions(state, ex.id, { includeBodyweight: false })
       .filter((s) => s.workout.id !== w.id && s.workout.date <= w.date)
       .flatMap((s) => s.sets),
     ...(entryBy(w, ex.id)?.sets || []).filter((s) => s.id !== set.id),
@@ -997,7 +1003,7 @@ function openEntryNotes(w, ex) {
 function newPRs(w) {
   return w.exercises.flatMap((entry) => {
     const ex = exBy(entry.exerciseId);
-    const other = M.sessions(state, ex.id).filter(
+    const other = M.sessions(state, ex.id, { includeBodyweight: false }).filter(
       (s) => s.workout.id !== w.id && s.workout.date <= w.date,
     );
     const prior = new Map();
@@ -1172,10 +1178,12 @@ function muscleSelect(id, value) {
   return `<select id="${id}" aria-label="Filter by muscle group">${options([["", "All muscle groups"], ...state.settings.muscles.map((m) => [m, m])], value)}</select>`;
 }
 function recordsList() {
+  const index = M.exerciseIndex(state);
+  const bwIndex = M.bodyweightIndex(state);
   const list = state.exercises
     .filter(
       (e) =>
-        state.workouts.some((w) => entryBy(w, e.id)?.sets.length) &&
+        index.has(e.id) &&
         e.name.toLowerCase().includes(recordSearch.toLowerCase()) &&
         (!recordMuscle || e.muscles.includes(recordMuscle)),
     )
@@ -1187,7 +1195,7 @@ function recordsList() {
         .map((e, i) => {
           const [v, l] = summaryRecord(
             e,
-            M.records(state, e, { range: prRange }),
+            M.records(state, e, { range: prRange, index, bwIndex }),
           );
           return `${i === 0 && e.favourite ? "<small>FAVOURITES</small>" : i > 0 && list[i - 1].favourite && !e.favourite ? "<small>OTHER EXERCISES</small>" : ""}${panel(`<div class="row">${btn(e.favourite ? "★" : "☆", "favourite", "star flat", e.id)}<button class="list-button grow" data-action="open-record" data-value="${attr(e.id)}"><div class="grow stack compact"><strong>${esc(e.name)}</strong><small>${esc(e.muscles.join(" · "))}${e.archived ? " · Archived" : ""}</small></div><div class="stack compact" style="text-align:right"><strong>${esc(v)}</strong><small>${esc(l)}</small></div><span>›</span></button></div>`)}`;
         })
@@ -1213,8 +1221,11 @@ function filterText() {
     : "All equipment";
 }
 function recordDetail(ex) {
-  const rec = M.records(state, ex, { range: prRange, gear: gearFilter });
-  const [v, l] = summaryRecord(ex, rec);
+  const rec =
+    recordTab === "records"
+      ? M.records(state, ex, { range: prRange, gear: gearFilter })
+      : null;
+  const [v, l] = rec ? summaryRecord(ex, rec) : ["", ""];
   return (
     `<div class="row between">${btn("‹ Records", "record-back", "link")}${btn(ex.favourite ? "★" : "☆", "favourite", "star flat", ex.id)}</div>` +
     pageTitle(ex.name) +
@@ -1286,7 +1297,10 @@ function graphPage(ex) {
   );
 }
 function historyContent(ex, filter = {}) {
-  const ss = M.sessions(state, ex.id, { gear: filter }).reverse();
+  const ss = M.sessions(state, ex.id, {
+    gear: filter,
+    includeBodyweight: !!ex.includesBw,
+  }).reverse();
   return ss.length
     ? ss
         .map((s) => {
@@ -1311,7 +1325,7 @@ function historyContent(ex, filter = {}) {
 function liveRecords(history = false) {
   const ex = exBy(currentEx);
   if (!ex) return;
-  const rec = M.records(state, ex);
+  const rec = history ? null : M.records(state, ex);
   showModal(
     `<div class="stack"><div class="row between"><h2>${esc(ex.name)} · ${history ? "History" : "Records"}</h2>${btn("✕", "close", "flat")}</div>${history ? historyContent(ex) : recordTable(ex, rec)}</div>`,
   );
@@ -1426,8 +1440,9 @@ function bodyweightPage() {
   const sorted = [...state.bodyweights].sort((a, b) =>
     b.date.localeCompare(a.date),
   );
+  const since = M.cutoff(bwRange);
   const points = sorted
-    .filter((b) => b.date >= M.cutoff(bwRange))
+    .filter((b) => b.date >= since)
     .map((b) => ({
       date: b.date,
       value: M.displayMass(b.weight, state.settings),
@@ -1441,13 +1456,17 @@ function bodyweightPage() {
     `<h2>History</h2>` +
     (sorted.length
       ? sorted
+          .slice(0, bwHistoryLimit)
           .map((b) =>
             panel(
               `<div class="row"><div class="grow stack compact"><strong>${mass(b.weight)} ${unit()}</strong><small>${esc(M.dateLabel(b.date))}</small>${b.notes ? `<small class="notes">${esc(b.notes)}</small>` : ""}</div>${btn("Edit", "bw-edit", "", b.date)}${btn("✕", "bw-delete", "danger flat", b.date)}</div>`,
             ),
           )
           .join("")
-      : panel(empty("No bodyweight entries.")))
+      : panel(empty("No bodyweight entries."))) +
+    (sorted.length > bwHistoryLimit
+      ? `<small>Showing ${bwHistoryLimit} of ${sorted.length} measurements</small>${btn("Show more", "bw-more", "wide")}`
+      : "")
   );
 }
 function bodyweightEditor(existing = null) {
@@ -1954,6 +1973,13 @@ async function action(a, v) {
       bwRange = v;
       render();
       break;
+    case "bw-more": {
+      const scroll = window.scrollY;
+      bwHistoryLimit += 50;
+      render();
+      window.scrollTo(0, scroll);
+      break;
+    }
     case "theme":
       state.settings.theme = v;
       await commit();
@@ -2033,22 +2059,14 @@ function showError(e) {
 document.addEventListener("pointerdown", acknowledgeRest, true);
 document.addEventListener("keydown", acknowledgeRest, true);
 document.addEventListener("click", (e) => {
-  const point = e.target.closest("[data-chart]");
-  if (point) {
-    const label = document.getElementById(point.dataset.chart);
-    if (label) label.textContent = point.dataset.point;
-    return;
-  }
+  if (chartClick(e)) return;
   const b = e.target.closest("[data-action]");
   if (!b || b.disabled) return;
   e.preventDefault();
   action(b.dataset.action, b.dataset.value || "").catch(showError);
 });
 document.addEventListener("keydown", (e) => {
-  if (e.target.matches("[data-chart]") && ["Enter", " "].includes(e.key)) {
-    e.preventDefault();
-    e.target.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-  }
+  chartKey(e);
 });
 modal.addEventListener("submit", async (e) => {
   e.preventDefault();

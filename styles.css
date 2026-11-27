@@ -586,10 +586,19 @@ td button {
   height: auto;
   display: block;
   overflow: visible;
+  --chart-line: #397c68;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .chart {
+    --chart-line: #78c5ac;
+  }
+}
+:root[data-theme="dark"] .chart {
+  --chart-line: #78c5ac;
 }
 .chart text {
   font-family: inherit;
-  font-size: 10px;
+  font-size: 11px;
   fill: var(--muted);
 }
 .chart .gridline {
@@ -597,25 +606,31 @@ td button {
   stroke-dasharray: 3 4;
 }
 .chart .series {
-  stroke: var(--accent);
-  stroke-width: 2.4;
+  stroke: var(--chart-line);
+  stroke-width: 2.2;
   fill: none;
   stroke-linecap: round;
   stroke-linejoin: round;
+  pointer-events: none;
 }
-.chart circle {
-  fill: var(--accent);
-  stroke: var(--card);
-  stroke-width: 1.5;
+.chart .marker,
+.chart .point-selected {
+  fill: var(--chart-line);
+  stroke: none;
+  pointer-events: none;
+}
+.chart .point-selected {
+  stroke: var(--text);
+  stroke-width: 1.2;
 }
 .chart .hit {
   fill: transparent;
   stroke: none;
-  cursor: pointer;
+  cursor: crosshair;
+  pointer-events: all;
 }
-.chart .point-selected {
-  stroke: var(--text);
-  stroke-width: 2;
+.chart .hit:focus-visible {
+  outline: 1px solid var(--chart-line);
 }
 .chart-caption {
   min-height: 18px;

@@ -32,20 +32,26 @@ export const id = () => crypto.randomUUID();
 export const day = (d = new Date()) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 export const date = (s) => new Date(`${s}T12:00:00`);
-export const dateLabel = (s) =>
-  date(s).toLocaleDateString("en-GB", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  });
+const dateFormatter = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+});
+export const dateLabel = (s) => dateFormatter.format(date(s));
 export const isDay = (s) =>
   typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s) && day(date(s)) === s;
 export const durationText = (s) =>
   `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
-export const num = (v, digits = 2) =>
-  Number.isFinite(v)
-    ? v.toLocaleString("en-GB", { maximumFractionDigits: digits })
-    : "—";
+const numberFormatters = new Map();
+export function num(v, digits = 2) {
+  if (!Number.isFinite(v)) return "—";
+  if (!numberFormatters.has(digits))
+    numberFormatters.set(
+      digits,
+      new Intl.NumberFormat("en-GB", { maximumFractionDigits: digits }),
+    );
+  return numberFormatters.get(digits).format(v);
+}
 export const massFactor = (settings) =>
   settings.unit === "lb" ? 0.45359237 : 1;
 export const distanceFactor = (settings) =>
@@ -113,11 +119,37 @@ export function newWorkout(d = day()) {
   };
 }
 export function bodyweightAt(state, d) {
-  return (
-    state.bodyweights
-      .filter((b) => b.date <= d)
-      .sort((a, b) => b.date.localeCompare(a.date))[0] || null
-  );
+  let best = null;
+  for (const b of state.bodyweights) {
+    if (b.date <= d && (!best || b.date > best.date)) best = b;
+  }
+  return best;
+}
+// Transient indexes: built from current data, never stored in a backup.
+export function bodyweightIndex(state) {
+  return [...state.bodyweights].sort((a, b) => a.date.localeCompare(b.date));
+}
+export function indexedBodyweightAt(sorted, d) {
+  let lo = 0,
+    hi = sorted.length;
+  while (lo < hi) {
+    const mid = Math.floor((lo + hi) / 2);
+    if (sorted[mid].date <= d) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo ? sorted[lo - 1] : null;
+}
+export function exerciseIndex(state) {
+  const byExercise = new Map();
+  for (const workout of state.workouts) {
+    for (const entry of workout.exercises) {
+      if (!entry.sets.length) continue;
+      if (!byExercise.has(entry.exerciseId))
+        byExercise.set(entry.exerciseId, []);
+      byExercise.get(entry.exerciseId).push({ workout, entry });
+    }
+  }
+  return byExercise;
 }
 export function estimated(set, ex, bw, settings) {
   if (
@@ -166,38 +198,51 @@ export function stats(sets, ex, bw, settings) {
 export function sessions(
   state,
   exId,
-  { includeActive = false, gear = {} } = {},
+  {
+    includeActive = false,
+    gear = {},
+    includeBodyweight = true,
+    index = null,
+    bwIndex = null,
+  } = {},
 ) {
-  return state.workouts
-    .filter((w) => includeActive || w.status === "finished")
-    .flatMap((w) => {
-      const entry = w.exercises.find((e) => e.exerciseId === exId);
-      if (!entry) return [];
-      const sets = entry.sets.filter((s) =>
-        Object.entries(gear).every(
-          ([k, v]) =>
-            v === "any" ||
-            (Array.isArray(s.gear) &&
-              (v === "with" ? s.gear.includes(k) : !s.gear.includes(k))),
-        ),
-      );
-      if (!sets.length) return [];
-      const bw = bodyweightAt(state, w.date);
-      return [
-        {
-          workout: w,
-          entry,
-          sets,
-          bw: bw?.weight ?? null,
-          bwDate: bw?.date ?? null,
-        },
-      ];
-    })
-    .sort(
-      (a, b) =>
-        a.workout.date.localeCompare(b.workout.date) ||
-        a.workout.startedAt - b.workout.startedAt,
-    );
+  const candidates = index
+    ? index.get(exId) || []
+    : state.workouts.flatMap((workout) => {
+        const entry = workout.exercises.find((e) => e.exerciseId === exId);
+        return entry ? [{ workout, entry }] : [];
+      });
+  const filters = Object.entries(gear).filter(([, v]) => v !== "any");
+  const weights = includeBodyweight
+    ? (bwIndex ?? bodyweightIndex(state))
+    : null;
+  const result = [];
+  for (const { workout, entry } of candidates) {
+    if (!includeActive && workout.status !== "finished") continue;
+    const sets = filters.length
+      ? entry.sets.filter((s) =>
+          filters.every(
+            ([k, v]) =>
+              Array.isArray(s.gear) &&
+              (v === "with" ? s.gear.includes(k) : !s.gear.includes(k)),
+          ),
+        )
+      : entry.sets.slice();
+    if (!sets.length) continue;
+    const bw = weights ? indexedBodyweightAt(weights, workout.date) : null;
+    result.push({
+      workout,
+      entry,
+      sets,
+      bw: bw?.weight ?? null,
+      bwDate: bw?.date ?? null,
+    });
+  }
+  return result.sort(
+    (a, b) =>
+      a.workout.date.localeCompare(b.workout.date) ||
+      a.workout.startedAt - b.workout.startedAt,
+  );
 }
 export function cutoff(range, today = day()) {
   if (range === "all") return "0000-00-00";
@@ -215,9 +260,11 @@ export function cutoff(range, today = day()) {
   return day(d);
 }
 export function records(state, ex, opts = {}) {
-  const all = sessions(state, ex.id, opts).filter(
-    (s) => s.workout.date >= cutoff(opts.range || "all"),
-  );
+  const since = cutoff(opts.range || "all");
+  const all = sessions(state, ex.id, {
+    ...opts,
+    includeBodyweight: !!ex.includesBw,
+  }).filter((s) => s.workout.date >= since);
   const reps = new Map();
   let best = null,
     peak = null;
