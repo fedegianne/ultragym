@@ -91,6 +91,15 @@ export function newExercise(name, type = "weight") {
     archived: false,
   };
 }
+// Remove all references together so saved backups remain valid.
+export function deleteExercise(state, exerciseId) {
+  if (!state.exercises.some((e) => e.id === exerciseId)) return false;
+  for (const w of state.workouts) {
+    w.exercises = w.exercises.filter((e) => e.exerciseId !== exerciseId);
+  }
+  state.exercises = state.exercises.filter((e) => e.id !== exerciseId);
+  return true;
+}
 export function newWorkout(d = day()) {
   return {
     id: id(),

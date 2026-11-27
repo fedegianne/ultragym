@@ -77,7 +77,7 @@ let toastTimeout,
 const backups = createBackupTools({
   slug: "ultragym",
   name: "UltraGYM",
-  version: "1.1.1",
+  version: "1.1.2",
   records: () => ({
     exercises: state.exercises,
     workouts: state.workouts,
@@ -852,7 +852,7 @@ function openExerciseEditor(ex = null, fromPicker = false, name = "") {
   const used = ex && state.workouts.some((w) => entryBy(w, ex.id)?.sets.length);
   const e = ex || M.newExercise(name);
   showModal(
-    `<form><h2>${ex ? "Edit exercise" : "Create exercise"}</h2><label>Name<input name="name" required maxlength="120" value="${attr(e.name)}"></label><label>Measurement type<select name="type" ${used ? "disabled" : ""}>${exerciseTypeOptions(e.type)}</select></label>${used ? "<small>Measurement type cannot change once sets are logged. Create a separate exercise for a different type.</small>" : ""}<label class="check" id="include-bw-label" ${e.type !== "weight" ? "hidden" : ""}><input type="checkbox" name="includesBw" ${e.includesBw ? "checked" : ""}>Include bodyweight in 1RM calculations</label>${fromPicker ? "" : `<label>Primary muscle group<select name="muscle1">${options([["", "None"], ...state.settings.muscles.map((m) => [m, m])], e.muscles[0] || "")}</select></label><label>Secondary muscle group<select name="muscle2">${options([["", "None"], ...state.settings.muscles.map((m) => [m, m])], e.muscles[1] || "")}</select></label><label>Exercise notes<textarea name="notes">${esc(e.notes)}</textarea></label>`}${formActions(fromPicker ? "Create & select" : "Save exercise")}</form>${ex ? `<hr class="divider"><div class="stack">${btn(ex.archived ? "Restore exercise" : "Archive exercise", "archive-exercise", "", ex.id)}${btn("Merge into another exercise", "merge-exercise", "", ex.id)}</div>` : ""}`,
+    `<form><h2>${ex ? "Edit exercise" : "Create exercise"}</h2><label>Name<input name="name" required maxlength="120" value="${attr(e.name)}"></label><label>Measurement type<select name="type" ${used ? "disabled" : ""}>${exerciseTypeOptions(e.type)}</select></label>${used ? "<small>Measurement type cannot change once sets are logged. Create a separate exercise for a different type.</small>" : ""}<label class="check" id="include-bw-label" ${e.type !== "weight" ? "hidden" : ""}><input type="checkbox" name="includesBw" ${e.includesBw ? "checked" : ""}>Include bodyweight in 1RM calculations</label>${fromPicker ? "" : `<label>Primary muscle group<select name="muscle1">${options([["", "None"], ...state.settings.muscles.map((m) => [m, m])], e.muscles[0] || "")}</select></label><label>Secondary muscle group<select name="muscle2">${options([["", "None"], ...state.settings.muscles.map((m) => [m, m])], e.muscles[1] || "")}</select></label><label>Exercise notes<textarea name="notes">${esc(e.notes)}</textarea></label>`}${formActions(fromPicker ? "Create & select" : "Save exercise")}</form>${ex ? `<hr class="divider"><div class="stack">${btn(ex.archived ? "Restore exercise" : "Archive exercise", "archive-exercise", "", ex.id)}${btn("Merge into another exercise", "merge-exercise", "", ex.id)}${btn("Delete permanently", "delete-exercise", "danger", ex.id)}</div>` : ""}`,
     {
       input: () => {
         const el = modal.querySelector("[name=type]");
@@ -1902,6 +1902,34 @@ async function action(a, v) {
       e.archived = !e.archived;
       closeModal();
       await commit();
+      break;
+    }
+    case "delete-exercise": {
+      const e = exBy(v);
+      if (!e) break;
+      const entries = state.workouts.flatMap((w) =>
+        w.exercises.filter((entry) => entry.exerciseId === v),
+      );
+      const count = entries.reduce(
+        (total, entry) => total + entry.sets.length,
+        0,
+      );
+      if (
+        !confirmDelete(
+          `Permanently delete ${e.name}?${entries.length ? ` This removes its ${count} logged set(s) and exercise notes from ${entries.length} workout(s), including its records and graphs. Other exercises and workouts are preserved.` : ""} This cannot be undone without a backup.`,
+        )
+      )
+        break;
+      M.deleteExercise(state, v);
+      if (currentEx === v) {
+        currentEx = null;
+        logGraph = "";
+        resetDraft();
+      }
+      if (recordId === v) recordId = null;
+      closeModal();
+      await commit();
+      message("Exercise permanently deleted");
       break;
     }
     case "merge-exercise":

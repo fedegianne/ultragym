@@ -1,6 +1,6 @@
 # UltraGYM
 
-Version 1.1.1 — personal, offline-first strength training log. No accounts, backend or advertisements. Cloudflare Web Analytics collects aggregate usage statistics without accessing local workout records. Designed for iPhone Home Screen installation, with the same muted green palette as To Buy.
+Version 1.1.2 — personal, offline-first strength training log. No accounts, backend or advertisements. Cloudflare Web Analytics collects aggregate usage statistics without accessing local workout records. Designed for iPhone Home Screen installation, with the same muted green palette as To Buy.
 
 ## Run locally
 
@@ -37,7 +37,7 @@ In the repository's Settings → Pages, select **Deploy from a branch**, branch 
 - Records: favourites, exercise search, muscle-group filtering, exact-repetition records, Epley/Brzycki estimated 1RM, 1/2 years or all time; exercise graphs and session history. Graph windows: 1/3/6/12 months or all time. Equipment filters support any/with/without; imported sets with unknown gear are excluded from specific filters.
 - Bodyweight: optional dated records, notes, edits/deletion and graph. Relative graphs use the most recent bodyweight at or before each workout, and omit points with no eligible measurement. Tap a graph point to see its date, value and bodyweight measurement date when applicable.
 - Weighted bodyweight: set the “Include bodyweight in 1RM calculations” checkbox on a weight × reps exercise. Added load is logged, e1RM is calculated from total load minus bodyweight, and absolute/relative graphs use added load. Bodyweight-only exercises show rep records, not e1RM. Single repetitions use actual added weight.
-- Exercise library: customize name, measurement type, up to two customizable muscle groups, notes; merge compatible exercises and archive unused ones. Measurement types cannot be changed after sets exist, to prevent misinterpreting history. Weighted and unweighted variants are separate exercises.
+- Exercise library: customize name, measurement type, up to two customizable muscle groups, notes; merge compatible exercises, archive exercises or permanently delete them and their logged sets. Other exercises and workout records are preserved. Measurement types cannot be changed after sets exist, to prevent misinterpreting history. Weighted and unweighted variants are separate exercises.
 - Settings: light/dark/auto, kg/lb and m/ft, e1RM formula and cutoff, increment (only for adjustment buttons), built-in belt/straps/wrist wraps, custom equipment (archive or permanent deletion), editable muscle groups, JSON backup/restore and CSV export. Internal units are kg and metres, avoiding accumulated conversion error when changing display units.
 - Offline service worker caches every required resource locally. No external chart library or network-dependent asset.
 
