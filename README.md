@@ -1,6 +1,6 @@
 # UltraGYM
 
-Version 1.1.3 — personal, offline-first strength training log. No accounts, backend or advertisements. Cloudflare Web Analytics collects aggregate usage statistics without accessing local workout records. Designed for iPhone Home Screen installation, with the same muted green palette as To Buy.
+Version 1.1.4 — personal, offline-first strength training log. No accounts, backend or advertisements. Cloudflare Web Analytics collects aggregate usage statistics without accessing local workout records. Designed for iPhone Home Screen installation, with the same muted green palette as To Buy.
 
 ## Run locally
 
@@ -79,3 +79,8 @@ The emergency export creates `ultragym-emergency.json` in the existing JSON back
 ## Performance update (1.1.3)
 
 Records use temporary exercise indexes and sorted bodyweight lookups rather than scanning and sorting the full history repeatedly. Absolute statistics skip bodyweight lookups when not needed. Charts use a continuous SVG path, a single selectable interaction surface, and fewer markers for dense histories, with improved contrast in dark mode. All indexes are derived from current state; neither the database schema nor the JSON backup format has changed.
+
+
+## Visual update (1.1.4)
+
+Recur light and dark colour palette; existing layout, icons, data and functionality unchanged.

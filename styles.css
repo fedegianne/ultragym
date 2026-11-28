@@ -1,36 +1,38 @@
 :root {
   color-scheme: light;
-  --bg: #f5f7f6;
+  --bg: #f3f6f2;
   --card: #fff;
-  --text: #172522;
-  --muted: #65736e;
-  --border: #dce5e0;
-  --accent: #397c68;
-  --chip: #e6efeb;
-  --danger: #a33e3e;
+  --text: #203328;
+  --muted: #64766b;
+  --border: #dce5dc;
+  --accent: #286743;
+  --chip: #e1efe3;
+  --danger: #b13d39;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
-    --bg: #131b19;
-    --card: #202b27;
-    --text: #eef5f1;
-    --muted: #a9b9b1;
-    --border: #394941;
-    --chip: #2d4037;
-    --danger: #ffaaaa;
+    --bg: #121b16;
+    --card: #1c2921;
+    --text: #e8f1e9;
+    --muted: #a6b9aa;
+    --border: #35463a;
+    --accent: #89c99c;
+    --chip: #263e2d;
+    --danger: #ff9890;
   }
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #131b19;
-  --card: #202b27;
-  --text: #eef5f1;
-  --muted: #a9b9b1;
-  --border: #394941;
-  --chip: #2d4037;
-  --danger: #ffaaaa;
+  --bg: #121b16;
+  --card: #1c2921;
+  --text: #e8f1e9;
+  --muted: #a6b9aa;
+  --border: #35463a;
+  --accent: #89c99c;
+  --chip: #263e2d;
+  --danger: #ff9890;
 }
 * {
   box-sizing: border-box;
@@ -119,9 +121,9 @@ button:disabled {
 }
 button.primary,
 button.selected {
-  background: var(--accent);
+  background: #286743;
   color: white;
-  border-color: var(--accent);
+  border-color: #286743;
   font-weight: 650;
 }
 button.danger {
@@ -229,13 +231,13 @@ label.check {
   background: var(--chip);
 }
 .hero {
-  background: var(--accent);
+  background: #286743;
   color: #fff;
-  border-color: var(--accent);
+  border-color: #286743;
   padding: 18px;
 }
 .hero .muted {
-  color: #e3f0eb;
+  color: #e1efe3;
 }
 .hero button {
   background: #ffffff1c;
@@ -500,7 +502,7 @@ dialog form {
 }
 @keyframes rest-pulse {
   50% {
-    box-shadow: 0 0 0 4px #397c6855;
+    box-shadow: 0 0 0 4px #28674355;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -528,7 +530,7 @@ dialog form {
   font-weight: 700;
 }
 .calendar .selected {
-  background: var(--accent);
+  background: #286743;
   color: white;
 }
 .calendar .today {
@@ -586,15 +588,15 @@ td button {
   height: auto;
   display: block;
   overflow: visible;
-  --chart-line: #397c68;
+  --chart-line: #286743;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .chart {
-    --chart-line: #78c5ac;
+    --chart-line: #89c99c;
   }
 }
 :root[data-theme="dark"] .chart {
-  --chart-line: #78c5ac;
+  --chart-line: #89c99c;
 }
 .chart text {
   font-family: inherit;
@@ -693,7 +695,7 @@ td button {
   z-index: 2147483647;
   box-shadow:
     inset 0 0 30px 12px #35c878,
-    inset 0 0 90px 15px #397c6880;
+    inset 0 0 90px 15px #28674380;
   background: rgba(56, 190, 112, 0.12);
 }
 :root.rest-screen-pulse body::after,
@@ -779,19 +781,19 @@ td button {
   font-weight: 600;
 }
 .common-settings-card button.primary {
-  background: #397c68;
+  background: #286743;
   color: white;
-  border: 1px solid #397c68;
+  border: 1px solid #286743;
   border-radius: 11px;
   font-weight: 600;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .common-settings-card a {
-    color: #91cbb5;
+    color: #89c99c;
   }
 }
 :root[data-theme="dark"] .common-settings-card a {
-  color: #91cbb5;
+  color: #89c99c;
 }
 
 /* Expandable settings cards */
