@@ -1,6 +1,7 @@
 // Local rest alerts; never require a network connection or notification permission.
 let context;
 let activeSource;
+let alarmAttempt = 0;
 const AudioContextClass =
   globalThis.AudioContext || globalThis.webkitAudioContext;
 export const soundSupported = Boolean(AudioContextClass);
@@ -9,16 +10,16 @@ export const vibrationSupported = typeof navigator.vibrate === "function";
 export function unlockSound() {
   if (!soundSupported) return;
   try {
-    // Safari: treat the alarm as media playback, including in silent mode.
+    // Request a short, mixable audio session where supported.
     try {
       if (
         navigator.audioSession &&
-        navigator.audioSession.type !== "playback"
+        navigator.audioSession.type !== "transient"
       ) {
-        navigator.audioSession.type = "playback";
+        navigator.audioSession.type = "transient";
       }
     } catch (error) {
-      console.warn("Unable to configure playback audio session", error);
+      console.warn("Unable to configure transient audio session", error);
     }
     context ||= new AudioContextClass();
     if (context.state !== "running") context.resume().catch(() => {});
@@ -27,8 +28,33 @@ export function unlockSound() {
   }
 }
 
-export function playSound() {
-  if (!context || context.state !== "running") return false;
+export async function playSound() {
+  const attempt = ++alarmAttempt;
+  unlockSound();
+  if (!context) return false;
+  try {
+    if (context.state !== "running") {
+      // Do not queue an alarm indefinitely if the browser blocks playback.
+      let timeout;
+      try {
+        await Promise.race([
+          context.resume(),
+          new Promise((_, reject) => {
+            timeout = setTimeout(
+              () => reject(new Error("Audio resume timed out")),
+              1500,
+            );
+          }),
+        ]);
+      } finally {
+        clearTimeout(timeout);
+      }
+    }
+  } catch (error) {
+    console.warn("Unable to resume rest alarm audio", error);
+    return false;
+  }
+  if (attempt !== alarmAttempt || context.state !== "running") return false;
   try {
     // Same timing, pitch and envelope as the triple-beep preview.
     const rate = context.sampleRate;
@@ -46,7 +72,11 @@ export function playSound() {
           0.65 * envelope * Math.sin(2 * Math.PI * 1040 * t);
       }
     }
-    if (activeSource) activeSource.stop();
+    if (activeSource) {
+      try {
+        activeSource.stop();
+      } catch {}
+    }
     const source = context.createBufferSource();
     source.buffer = buffer;
     source.connect(context.destination);
@@ -64,9 +94,7 @@ export function playSound() {
 }
 
 export function testSound() {
-  unlockSound();
-  if (!context) return Promise.resolve(false);
-  return context.resume().then(playSound, () => false);
+  return playSound();
 }
 
 export function vibrate() {

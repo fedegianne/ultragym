@@ -1,4 +1,4 @@
-const CACHE = "ultragym-v10-playback-alerts";
+const CACHE = "ultragym-v11-transient-alerts";
 const FILES = [
   "./",
   "./index.html",
