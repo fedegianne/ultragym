@@ -9,6 +9,17 @@ export const vibrationSupported = typeof navigator.vibrate === "function";
 export function unlockSound() {
   if (!soundSupported) return;
   try {
+    // Safari: treat the alarm as media playback, including in silent mode.
+    try {
+      if (
+        navigator.audioSession &&
+        navigator.audioSession.type !== "playback"
+      ) {
+        navigator.audioSession.type = "playback";
+      }
+    } catch (error) {
+      console.warn("Unable to configure playback audio session", error);
+    }
     context ||= new AudioContextClass();
     if (context.state !== "running") context.resume().catch(() => {});
   } catch (error) {

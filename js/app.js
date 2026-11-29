@@ -80,7 +80,7 @@ let toastTimeout,
 const backups = createBackupTools({
   slug: "ultragym",
   name: "UltraGYM",
-  version: "1.1.5",
+  version: "1.1.6",
   records: () => ({
     exercises: state.exercises,
     workouts: state.workouts,

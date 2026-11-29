@@ -1,6 +1,6 @@
 # UltraGYM
 
-Version 1.1.5 — personal, offline-first strength training log. No accounts, backend or advertisements. Cloudflare Web Analytics collects aggregate usage statistics without accessing local workout records. Designed for iPhone Home Screen installation, with the same muted green palette as To Buy.
+Version 1.1.6 — personal, offline-first strength training log. No accounts, backend or advertisements. Cloudflare Web Analytics collects aggregate usage statistics without accessing local workout records. Designed for iPhone Home Screen installation, with the same muted green palette as To Buy.
 
 ## Run locally
 
@@ -88,3 +88,7 @@ Recur light and dark colour palette; existing layout, icons, data and functional
 ## Rest timer alerts (1.1.5)
 
 Triple beep via Web Audio, optional vibration, independent visual alerts, and a sound test in Settings. Audio is unlocked by user interaction. Existing backups receive the new defaults automatically.
+
+## iOS silent mode (1.1.6)
+
+Use the playback audio session when supported so the rest alarm can sound in silent mode. This may interrupt other media playback. Background and locked-screen restrictions still apply.
