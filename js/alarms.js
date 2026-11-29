@@ -1,89 +1,71 @@
-// Local rest alerts; never require a network connection or notification permission.
-let context;
-let activeSource;
-let alarmAttempt = 0;
-let playingAttempt = 0;
-let releaseTimeout;
+// Local rest alerts; no explicit audio-session switching.
+let context, activeSource, audio, priming;
+let primed = false;
+let attempt = 0;
 const AudioContextClass =
   globalThis.AudioContext || globalThis.webkitAudioContext;
-export const soundSupported = Boolean(AudioContextClass);
+const mediaSupported = typeof globalThis.Audio === "function";
+export const soundSupported = mediaSupported || Boolean(AudioContextClass);
 export const vibrationSupported = typeof navigator.vibrate === "function";
 
-function setSession(type) {
-  try {
-    if (navigator.audioSession && navigator.audioSession.type !== type) {
-      navigator.audioSession.type = type;
-    }
-  } catch (error) {
-    console.warn("Unable to configure rest alarm audio session", error);
+function getAudio() {
+  if (!audio && mediaSupported) {
+    audio = new Audio(
+      new URL("../audio/triple-beep.wav", import.meta.url).href,
+    );
+    audio.preload = "auto";
   }
-}
-
-function releaseSession(attempt) {
-  if (playingAttempt !== attempt) return;
-  clearTimeout(releaseTimeout);
-  playingAttempt = 0;
-  setSession("transient");
+  return audio;
 }
 
 export function unlockSound() {
-  if (!soundSupported) return;
+  // Reuse the same media element so Safari can retain gesture authorization.
   try {
-    // Do not interrupt music while preparing a timer or downgrade an active alarm.
-    if (!playingAttempt) setSession("transient");
-    context ||= new AudioContextClass();
-    if (context.state !== "running") context.resume().catch(() => {});
+    const media = getAudio();
+    if (media && !primed && !priming) {
+      media.muted = true;
+      const generation = attempt;
+      priming = Promise.resolve(media.play())
+        .then(() => {
+          primed = true;
+        })
+        .catch(() => {})
+        .finally(() => {
+          if (generation === attempt) {
+            media.pause();
+            media.currentTime = 0;
+            media.muted = false;
+          }
+          priming = null;
+        });
+    }
+    // Keep the original Web Audio fallback available, without session overrides.
+    if (AudioContextClass) {
+      context ||= new AudioContextClass();
+      if (context.state !== "running") context.resume().catch(() => {});
+    }
   } catch (error) {
-    console.warn("Unable to enable rest alarm audio", error);
+    console.warn("Unable to prepare rest alarm audio", error);
   }
 }
 
-export async function playSound() {
-  const attempt = ++alarmAttempt;
-  if (!soundSupported) return false;
-  clearTimeout(releaseTimeout);
-  playingAttempt = attempt;
-  if (activeSource) {
-    try {
-      activeSource.stop();
-    } catch {}
-    activeSource = null;
-  }
-  // Request exclusive playback only for the actual alarm (including silent mode).
-  setSession("playback");
-  unlockSound();
-  if (!context) {
-    releaseSession(attempt);
-    return false;
-  }
+async function fallbackSound(generation) {
+  if (!AudioContextClass) return false;
+  let timeout;
   try {
+    context ||= new AudioContextClass();
     if (context.state !== "running") {
-      // Do not queue an alarm indefinitely if the browser blocks playback.
-      let timeout;
-      try {
-        await Promise.race([
-          context.resume(),
-          new Promise((_, reject) => {
-            timeout = setTimeout(
-              () => reject(new Error("Audio resume timed out")),
-              1500,
-            );
-          }),
-        ]);
-      } finally {
-        clearTimeout(timeout);
-      }
+      await Promise.race([
+        context.resume(),
+        new Promise((_, reject) => {
+          timeout = setTimeout(
+            () => reject(new Error("Audio resume timed out")),
+            1200,
+          );
+        }),
+      ]);
     }
-  } catch (error) {
-    console.warn("Unable to resume rest alarm audio", error);
-    releaseSession(attempt);
-    return false;
-  }
-  if (attempt !== alarmAttempt || context.state !== "running") {
-    releaseSession(attempt);
-    return false;
-  }
-  try {
+    if (generation !== attempt || context.state !== "running") return false;
     // Same timing, pitch and envelope as the triple-beep preview.
     const rate = context.sampleRate;
     const buffer = context.createBuffer(1, Math.ceil(rate * 0.77), rate);
@@ -112,23 +94,54 @@ export async function playSound() {
     source.onended = () => {
       source.disconnect();
       if (activeSource === source) activeSource = null;
-      releaseSession(attempt);
     };
     source.start();
-    // Release even if an interruption prevents the source's ended event.
-    releaseTimeout = setTimeout(() => {
-      if (playingAttempt !== attempt) return;
-      try {
-        source.stop();
-      } catch {}
-      releaseSession(attempt);
-    }, 2000);
     return true;
   } catch (error) {
-    console.warn("Unable to play rest alarm", error);
-    releaseSession(attempt);
+    console.warn("Unable to play fallback alarm", error);
     return false;
+  } finally {
+    clearTimeout(timeout);
   }
+}
+
+export async function playSound() {
+  const generation = ++attempt;
+  let timeout;
+  let media;
+  try {
+    media = getAudio();
+    if (media) {
+      if (activeSource) {
+        try {
+          activeSource.stop();
+        } catch {}
+        activeSource = null;
+      }
+      media.pause();
+      media.currentTime = 0;
+      media.muted = false;
+      await Promise.race([
+        media.play(),
+        new Promise((_, reject) => {
+          timeout = setTimeout(
+            () => reject(new Error("Media playback timed out")),
+            1200,
+          );
+        }),
+      ]);
+      if (generation !== attempt) return false;
+      primed = true;
+      return true;
+    }
+  } catch (error) {
+    if (generation !== attempt) return false;
+    if (media) media.pause();
+    console.warn("Media alarm unavailable; trying Web Audio", error);
+  } finally {
+    clearTimeout(timeout);
+  }
+  return generation === attempt ? fallbackSound(generation) : false;
 }
 
 export function testSound() {

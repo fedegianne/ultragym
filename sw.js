@@ -1,4 +1,4 @@
-const CACHE = "ultragym-v12-dynamic-alerts";
+const CACHE = "ultragym-v13-media-alerts";
 const FILES = [
   "./",
   "./index.html",
@@ -6,6 +6,7 @@ const FILES = [
   "./backup.js",
   "./js/app.js",
   "./js/alarms.js",
+  "./audio/triple-beep.wav",
   "./js/model.js",
   "./js/db.js",
   "./js/charts.js",
@@ -50,7 +51,47 @@ self.addEventListener("fetch", (event) => {
     (async () => {
       const cache = await caches.open(CACHE);
       const hit = await cache.match(request);
-      if (hit) return hit;
+      if (hit) {
+        // Safari may request byte ranges even for a small local WAV.
+        const range = request.headers.get("range");
+        if (
+          range &&
+          new URL(request.url).pathname.endsWith("/audio/triple-beep.wav")
+        ) {
+          const bytes = await hit.arrayBuffer();
+          const match = /^bytes=(\d*)-(\d*)$/.exec(range);
+          const size = bytes.byteLength;
+          let start = match?.[1]
+            ? Number(match[1])
+            : Math.max(0, size - Number(match?.[2]));
+          let end =
+            match?.[1] && match[2]
+              ? Math.min(size - 1, Number(match[2]))
+              : size - 1;
+          if (
+            !match ||
+            (!match[1] && !match[2]) ||
+            !Number.isFinite(start) ||
+            start >= size ||
+            end < start
+          ) {
+            return new Response(null, {
+              status: 416,
+              headers: { "Content-Range": `bytes */${size}` },
+            });
+          }
+          return new Response(bytes.slice(start, end + 1), {
+            status: 206,
+            headers: {
+              "Content-Type": "audio/wav",
+              "Accept-Ranges": "bytes",
+              "Content-Range": `bytes ${start}-${end}/${size}`,
+              "Content-Length": String(end - start + 1),
+            },
+          });
+        }
+        return hit;
+      }
       try {
         return await fetch(request);
       } catch (e) {
