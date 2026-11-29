@@ -81,6 +81,7 @@ export const defaults = () => ({
     increment: 2.5,
     rest: 180,
     restSound: true,
+    restAudioMode: "mix",
     restVibration: false,
     restVisual: true,
     muscles: [...MUSCLES],
@@ -330,6 +331,8 @@ export function validate(raw) {
   for (const key of ["restSound", "restVibration", "restVisual"]) {
     if (typeof s[key] !== "boolean") s[key] = d.settings[key];
   }
+  if (!["mix", "media"].includes(s.restAudioMode))
+    s.restAudioMode = d.settings.restAudioMode;
   if (
     !["auto", "light", "dark"].includes(s.theme) ||
     !["kg", "lb"].includes(s.unit) ||

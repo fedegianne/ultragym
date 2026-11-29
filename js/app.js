@@ -80,7 +80,7 @@ let toastTimeout,
 const backups = createBackupTools({
   slug: "ultragym",
   name: "UltraGYM",
-  version: "1.1.9",
+  version: "1.1.10",
   records: () => ({
     exercises: state.exercises,
     workouts: state.workouts,
@@ -758,7 +758,8 @@ function updateTimer() {
   const alerting = done && t.acknowledged !== t.deadline;
   if (alerting && timerAlarmDeadline !== t.deadline) {
     timerAlarmDeadline = t.deadline;
-    if (state.settings.restSound) alarms.playSound();
+    if (state.settings.restSound)
+      alarms.playSound(state.settings.restAudioMode);
     if (state.settings.restVibration) alarms.vibrate();
   }
   const visualAlerting = alerting && state.settings.restVisual;
@@ -1543,7 +1544,13 @@ function settingsPage() {
     settingsDisclosure(
       "rest-alerts",
       "Rest timer alerts",
-      `<label class="check"><input type="checkbox" data-setting="restSound" ${s.restSound ? "checked" : ""} ${alarms.soundSupported ? "" : "disabled"}>Sound · Triple beep</label>${alarms.soundSupported ? "" : "<small>Sound is not supported by this browser.</small>"}<label class="check"><input type="checkbox" data-setting="restVibration" ${s.restVibration && alarms.vibrationSupported ? "checked" : ""} ${alarms.vibrationSupported ? "" : "disabled"}>Vibration</label>${alarms.vibrationSupported ? "" : "<small>Vibration is not supported by this device or browser.</small>"}<label class="check"><input type="checkbox" data-setting="restVisual" ${s.restVisual ? "checked" : ""}>Visual alert</label>${alarms.soundSupported ? btn("Test alarm", "test-alarm", "wide") : ""}<small>Sound and vibration may not work while the app is suspended or the screen is locked.</small>`,
+      `<label class="check"><input type="checkbox" data-setting="restSound" ${s.restSound ? "checked" : ""} ${alarms.soundSupported ? "" : "disabled"}>Sound · Triple beep</label><label>Audio mode<select data-setting="restAudioMode" ${alarms.soundSupported ? "" : "disabled"}>${options(
+        [
+          ["mix", "Mix with music"],
+          ["media", "Media playback"],
+        ],
+        s.restAudioMode,
+      )}</select></label><small>Mix with music respects silent mode on iPhone. Media playback can sound in silent mode, but may interrupt music without resuming it.</small>${alarms.soundSupported ? "" : "<small>Sound is not supported by this browser.</small>"}<label class="check"><input type="checkbox" data-setting="restVibration" ${s.restVibration && alarms.vibrationSupported ? "checked" : ""} ${alarms.vibrationSupported ? "" : "disabled"}>Vibration</label>${alarms.vibrationSupported ? "" : "<small>Vibration is not supported by this device or browser.</small>"}<label class="check"><input type="checkbox" data-setting="restVisual" ${s.restVisual ? "checked" : ""}>Visual alert</label>${alarms.soundSupported ? btn("Test alarm", "test-alarm", "wide") : ""}<small>Sound and vibration may not work while the app is suspended or the screen is locked.</small>`,
     ) +
     settingsDisclosure(
       "equipment",
@@ -1795,7 +1802,8 @@ async function action(a, v) {
       render();
       break;
     case "test-alarm":
-      if (!(await alarms.testSound())) message("Audio unavailable. Try again.");
+      if (!(await alarms.testSound(state.settings.restAudioMode)))
+        message("Audio unavailable. Try again.");
       break;
     case "timer-custom":
       openDuration("Rest duration", state.settings.rest, setRest);
@@ -2079,10 +2087,78 @@ function showError(e) {
   console.error(e);
   alert(e.message || String(e));
 }
-document.addEventListener("pointerdown", acknowledgeRest, true);
-document.addEventListener("keydown", acknowledgeRest, true);
+// Consume the entire dismissal gesture, including the click generated after pointerup.
+let dismissPointer = null;
+let dismissKey = null;
+function consumeAlertEvent(e) {
+  e.preventDefault();
+  e.stopImmediatePropagation();
+}
+function visualAlertActive() {
+  return document.documentElement.classList.contains("rest-screen-alert");
+}
+window.addEventListener(
+  "pointerdown",
+  (e) => {
+    dismissPointer = null;
+    if (visualAlertActive()) {
+      dismissPointer = e.pointerId;
+      consumeAlertEvent(e);
+    } else acknowledgeRest();
+  },
+  true,
+);
+window.addEventListener(
+  "pointerup",
+  (e) => {
+    if (dismissPointer !== e.pointerId) return;
+    consumeAlertEvent(e);
+    acknowledgeRest();
+    // The following synthetic click is still consumed by the capture listener.
+  },
+  true,
+);
+window.addEventListener(
+  "pointercancel",
+  (e) => {
+    if (dismissPointer === e.pointerId) dismissPointer = null;
+  },
+  true,
+);
+window.addEventListener(
+  "click",
+  (e) => {
+    if (dismissPointer !== null || visualAlertActive() || dismissKey !== null) {
+      dismissPointer = null;
+      consumeAlertEvent(e);
+      acknowledgeRest();
+    }
+  },
+  true,
+);
+window.addEventListener(
+  "keydown",
+  (e) => {
+    if (visualAlertActive() || dismissKey === e.code) {
+      dismissKey = e.code;
+      consumeAlertEvent(e);
+      acknowledgeRest();
+    } else acknowledgeRest();
+  },
+  true,
+);
+window.addEventListener(
+  "keyup",
+  (e) => {
+    if (dismissKey !== e.code) return;
+    consumeAlertEvent(e);
+    dismissKey = null;
+  },
+  true,
+);
 document.addEventListener("click", (e) => {
-  if (state?.settings.restSound) alarms.unlockSound();
+  if (state?.settings.restSound)
+    alarms.unlockSound(state.settings.restAudioMode);
   if (chartClick(e)) return;
   const b = e.target.closest("[data-action]");
   if (!b || b.disabled) return;
@@ -2093,7 +2169,8 @@ document.addEventListener("keydown", (e) => {
   chartKey(e);
 });
 modal.addEventListener("submit", async (e) => {
-  if (state?.settings.restSound) alarms.unlockSound();
+  if (state?.settings.restSound)
+    alarms.unlockSound(state.settings.restAudioMode);
   e.preventDefault();
   if (!modalSubmit || saving) return;
   const fn = modalSubmit,
@@ -2208,7 +2285,8 @@ document.addEventListener("change", async (e) => {
     const k = t.dataset.setting;
     if (k) {
       let value = t.type === "checkbox" ? t.checked : t.value;
-      if (k === "restSound" && value) alarms.unlockSound();
+      if (k === "restSound" && value)
+        alarms.unlockSound(state.settings.restAudioMode);
       if (k === "increment") {
         value = Number(value.replace(",", "."));
         if (!Number.isFinite(value) || value <= 0)
@@ -2225,6 +2303,8 @@ document.addEventListener("change", async (e) => {
           M.displayMass(oldKg, state.settings).toFixed(3),
         );
       } else state.settings[k] = value;
+      if (k === "restAudioMode" && state.settings.restSound)
+        alarms.unlockSound(value);
       await commit();
     }
   } catch (err) {

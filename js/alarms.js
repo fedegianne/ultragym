@@ -1,4 +1,4 @@
-// Local rest alerts; no explicit audio-session switching.
+// Local rest alerts; independently selectable mixing and media playback.
 let context, activeSource, audio, priming;
 let primed = false;
 let attempt = 0;
@@ -18,10 +18,23 @@ function getAudio() {
   return audio;
 }
 
-export function unlockSound() {
+function configureSession(mode) {
+  try {
+    if (navigator.audioSession) {
+      const type = mode === "mix" ? "transient" : "auto";
+      if (navigator.audioSession.type !== type)
+        navigator.audioSession.type = type;
+    }
+  } catch (error) {
+    console.warn("Unable to configure audio session", error);
+  }
+}
+
+export function unlockSound(mode = "mix") {
   // Reuse the same media element so Safari can retain gesture authorization.
   try {
-    const media = getAudio();
+    configureSession(mode);
+    const media = mode === "media" || !AudioContextClass ? getAudio() : null;
     if (media && !primed && !priming) {
       media.muted = true;
       const generation = attempt;
@@ -105,8 +118,10 @@ async function fallbackSound(generation) {
   }
 }
 
-export async function playSound() {
+export async function playSound(mode = "mix") {
+  configureSession(mode);
   const generation = ++attempt;
+  if (mode === "mix" && AudioContextClass) return fallbackSound(generation);
   let timeout;
   let media;
   try {
@@ -144,8 +159,8 @@ export async function playSound() {
   return generation === attempt ? fallbackSound(generation) : false;
 }
 
-export function testSound() {
-  return playSound();
+export function testSound(mode = "mix") {
+  return playSound(mode);
 }
 
 export function vibrate() {

@@ -1,6 +1,6 @@
 # UltraGYM
 
-Version 1.1.9 — personal, offline-first strength training log. No accounts, backend or advertisements. Cloudflare Web Analytics collects aggregate usage statistics without accessing local workout records. Designed for iPhone Home Screen installation, with the same muted green palette as To Buy.
+Version 1.1.10 — personal, offline-first strength training log. No accounts, backend or advertisements. Cloudflare Web Analytics collects aggregate usage statistics without accessing local workout records. Designed for iPhone Home Screen installation, with the same muted green palette as To Buy.
 
 ## Run locally
 
@@ -104,3 +104,7 @@ Prepare audio in transient mode, switch to playback only for the alarm, then res
 ## File-based alarm (1.1.9)
 
 Use the original bundled triple-beep WAV via HTML Audio, with Web Audio fallback and no explicit audio-session switching. The audio file is cached offline. Silent mode and music coexistence require device testing.
+
+## Selectable alarm audio (1.1.10)
+
+Mix with music (default) uses Web Audio and transient audio sessions where supported. Media playback uses the cached WAV and Web Audio fallback, with automatic audio session selection. iOS mixing respects silent mode; media playback may interrupt music without resuming it. The first tap or key press during a visual rest alert dismisses the alert without activating underlying controls.
