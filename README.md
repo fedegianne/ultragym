@@ -96,3 +96,7 @@ Use the playback audio session when supported so the rest alarm can sound in sil
 ## Audio coexistence (1.1.7)
 
 Request the transient audio session where supported and attempt to resume interrupted audio at alarm time, with a bounded recovery window. Other browsers retain standard Web Audio. Music coexistence and silent-mode playback depend on the browser and require device testing.
+
+## Dynamic alarm audio session (1.1.8)
+
+Prepare audio in transient mode, switch to playback only for the alarm, then restore transient mode on completion or failure. Browser support, silent-mode playback and music resumption require device testing. Other browsers retain standard Web Audio.

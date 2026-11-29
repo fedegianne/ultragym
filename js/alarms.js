@@ -2,25 +2,35 @@
 let context;
 let activeSource;
 let alarmAttempt = 0;
+let playingAttempt = 0;
+let releaseTimeout;
 const AudioContextClass =
   globalThis.AudioContext || globalThis.webkitAudioContext;
 export const soundSupported = Boolean(AudioContextClass);
 export const vibrationSupported = typeof navigator.vibrate === "function";
 
+function setSession(type) {
+  try {
+    if (navigator.audioSession && navigator.audioSession.type !== type) {
+      navigator.audioSession.type = type;
+    }
+  } catch (error) {
+    console.warn("Unable to configure rest alarm audio session", error);
+  }
+}
+
+function releaseSession(attempt) {
+  if (playingAttempt !== attempt) return;
+  clearTimeout(releaseTimeout);
+  playingAttempt = 0;
+  setSession("transient");
+}
+
 export function unlockSound() {
   if (!soundSupported) return;
   try {
-    // Request a short, mixable audio session where supported.
-    try {
-      if (
-        navigator.audioSession &&
-        navigator.audioSession.type !== "transient"
-      ) {
-        navigator.audioSession.type = "transient";
-      }
-    } catch (error) {
-      console.warn("Unable to configure transient audio session", error);
-    }
+    // Do not interrupt music while preparing a timer or downgrade an active alarm.
+    if (!playingAttempt) setSession("transient");
     context ||= new AudioContextClass();
     if (context.state !== "running") context.resume().catch(() => {});
   } catch (error) {
@@ -30,8 +40,22 @@ export function unlockSound() {
 
 export async function playSound() {
   const attempt = ++alarmAttempt;
+  if (!soundSupported) return false;
+  clearTimeout(releaseTimeout);
+  playingAttempt = attempt;
+  if (activeSource) {
+    try {
+      activeSource.stop();
+    } catch {}
+    activeSource = null;
+  }
+  // Request exclusive playback only for the actual alarm (including silent mode).
+  setSession("playback");
   unlockSound();
-  if (!context) return false;
+  if (!context) {
+    releaseSession(attempt);
+    return false;
+  }
   try {
     if (context.state !== "running") {
       // Do not queue an alarm indefinitely if the browser blocks playback.
@@ -52,9 +76,13 @@ export async function playSound() {
     }
   } catch (error) {
     console.warn("Unable to resume rest alarm audio", error);
+    releaseSession(attempt);
     return false;
   }
-  if (attempt !== alarmAttempt || context.state !== "running") return false;
+  if (attempt !== alarmAttempt || context.state !== "running") {
+    releaseSession(attempt);
+    return false;
+  }
   try {
     // Same timing, pitch and envelope as the triple-beep preview.
     const rate = context.sampleRate;
@@ -84,11 +112,21 @@ export async function playSound() {
     source.onended = () => {
       source.disconnect();
       if (activeSource === source) activeSource = null;
+      releaseSession(attempt);
     };
     source.start();
+    // Release even if an interruption prevents the source's ended event.
+    releaseTimeout = setTimeout(() => {
+      if (playingAttempt !== attempt) return;
+      try {
+        source.stop();
+      } catch {}
+      releaseSession(attempt);
+    }, 2000);
     return true;
   } catch (error) {
     console.warn("Unable to play rest alarm", error);
+    releaseSession(attempt);
     return false;
   }
 }
