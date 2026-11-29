@@ -1,10 +1,11 @@
-const CACHE = "ultragym-v8-icons";
+const CACHE = "ultragym-v9-rest-alerts";
 const FILES = [
   "./",
   "./index.html",
   "./styles.css",
   "./backup.js",
   "./js/app.js",
+  "./js/alarms.js",
   "./js/model.js",
   "./js/db.js",
   "./js/charts.js",

@@ -1,3 +1,4 @@
+import * as alarms from "./alarms.js";
 import { createBackupTools } from "../backup.js";
 import { load, save } from "./db.js";
 import * as M from "./model.js";
@@ -74,11 +75,12 @@ let bwRange = "6",
 let toastTimeout,
   saving = false,
   timerVisualDeadline = null,
+  timerAlarmDeadline = null,
   pulseUntil = 0;
 const backups = createBackupTools({
   slug: "ultragym",
   name: "UltraGYM",
-  version: "1.1.4",
+  version: "1.1.5",
   records: () => ({
     exercises: state.exercises,
     workouts: state.workouts,
@@ -754,16 +756,29 @@ function updateTimer() {
     rem = remaining(),
     done = t.deadline != null && rem === 0;
   const alerting = done && t.acknowledged !== t.deadline;
-  if (alerting && !document.hidden && timerVisualDeadline !== t.deadline) {
+  if (alerting && timerAlarmDeadline !== t.deadline) {
+    timerAlarmDeadline = t.deadline;
+    if (state.settings.restSound) alarms.playSound();
+    if (state.settings.restVibration) alarms.vibrate();
+  }
+  const visualAlerting = alerting && state.settings.restVisual;
+  if (
+    visualAlerting &&
+    !document.hidden &&
+    timerVisualDeadline !== t.deadline
+  ) {
     timerVisualDeadline = t.deadline;
     pulseUntil = Date.now() + 6000;
   }
-  if (!alerting) pulseUntil = 0;
+  if (!visualAlerting) pulseUntil = 0;
   const root = document.documentElement;
-  root.classList?.toggle("rest-screen-alert", alerting && !document.hidden);
+  root.classList?.toggle(
+    "rest-screen-alert",
+    visualAlerting && !document.hidden,
+  );
   root.classList?.toggle(
     "rest-screen-pulse",
-    alerting && !document.hidden && Date.now() < pulseUntil,
+    visualAlerting && !document.hidden && Date.now() < pulseUntil,
   );
   const el = $("#timer-number"),
     p = $("#timer-panel"),
@@ -775,7 +790,7 @@ function updateTimer() {
     : t.deadline != null
       ? "Resting"
       : "Ready";
-  p.classList.toggle("rest-done", done);
+  p.classList.toggle("rest-done", done && state.settings.restVisual);
   $("#timer-start").disabled = t.deadline != null && !done;
 }
 function acknowledgeRest() {
@@ -1526,6 +1541,11 @@ function settingsPage() {
       )}</select></label><label>Maximum reps for estimated 1RM<input data-setting="maxReps" inputmode="numeric" data-integer value="${s.maxReps}"></label><small>1–30 reps. Estimates are most reliable for low-repetition sets near failure.</small><label>Weight adjustment increment (${unit()})<input data-setting="increment" inputmode="decimal" data-decimal value="${s.increment}"></label><small>Only affects + / − buttons. Manual weights are unrestricted.</small>`,
     ) +
     settingsDisclosure(
+      "rest-alerts",
+      "Rest timer alerts",
+      `<label class="check"><input type="checkbox" data-setting="restSound" ${s.restSound ? "checked" : ""} ${alarms.soundSupported ? "" : "disabled"}>Sound · Triple beep</label>${alarms.soundSupported ? "" : "<small>Sound is not supported by this browser.</small>"}<label class="check"><input type="checkbox" data-setting="restVibration" ${s.restVibration && alarms.vibrationSupported ? "checked" : ""} ${alarms.vibrationSupported ? "" : "disabled"}>Vibration</label>${alarms.vibrationSupported ? "" : "<small>Vibration is not supported by this device or browser.</small>"}<label class="check"><input type="checkbox" data-setting="restVisual" ${s.restVisual ? "checked" : ""}>Visual alert</label>${alarms.soundSupported ? btn("Test alarm", "test-alarm", "wide") : ""}<small>Sound and vibration may not work while the app is suspended or the screen is locked.</small>`,
+    ) +
+    settingsDisclosure(
       "equipment",
       "Equipment",
       `<small>Built-in equipment is always available. Archive custom equipment to preserve its history, or permanently delete it.</small>${s.gear.map((g) => `<div class="row between"><span>${esc(g.name)}${g.archived ? " (archived)" : ""}</span>${M.BUILTIN_GEAR.some((x) => x.id === g.id) ? "<small>Built-in</small>" : `<div class="row wrap">${btn(g.archived ? "Restore" : "Archive", "gear-toggle", "", g.id)}${btn("Delete permanently", "gear-delete", "danger", g.id)}</div>`}</div>`).join("")}${btn("＋ Add equipment", "gear-add", "wide")}`,
@@ -1773,6 +1793,9 @@ async function action(a, v) {
         ),
       );
       render();
+      break;
+    case "test-alarm":
+      if (!(await alarms.testSound())) message("Audio unavailable. Try again.");
       break;
     case "timer-custom":
       openDuration("Rest duration", state.settings.rest, setRest);
@@ -2059,6 +2082,7 @@ function showError(e) {
 document.addEventListener("pointerdown", acknowledgeRest, true);
 document.addEventListener("keydown", acknowledgeRest, true);
 document.addEventListener("click", (e) => {
+  if (state?.settings.restSound) alarms.unlockSound();
   if (chartClick(e)) return;
   const b = e.target.closest("[data-action]");
   if (!b || b.disabled) return;
@@ -2069,6 +2093,7 @@ document.addEventListener("keydown", (e) => {
   chartKey(e);
 });
 modal.addEventListener("submit", async (e) => {
+  if (state?.settings.restSound) alarms.unlockSound();
   e.preventDefault();
   if (!modalSubmit || saving) return;
   const fn = modalSubmit,
@@ -2182,7 +2207,8 @@ document.addEventListener("change", async (e) => {
     }
     const k = t.dataset.setting;
     if (k) {
-      let value = t.value;
+      let value = t.type === "checkbox" ? t.checked : t.value;
+      if (k === "restSound" && value) alarms.unlockSound();
       if (k === "increment") {
         value = Number(value.replace(",", "."));
         if (!Number.isFinite(value) || value <= 0)

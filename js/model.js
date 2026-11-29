@@ -80,6 +80,9 @@ export const defaults = () => ({
     maxReps: 10,
     increment: 2.5,
     rest: 180,
+    restSound: true,
+    restVibration: false,
+    restVisual: true,
     muscles: [...MUSCLES],
     gear: BUILTIN_GEAR.map((g) => ({ ...g, archived: false })),
   },
@@ -324,6 +327,9 @@ export function validate(raw) {
     fail();
   const d = defaults();
   const s = { ...d.settings, ...raw.settings };
+  for (const key of ["restSound", "restVibration", "restVisual"]) {
+    if (typeof s[key] !== "boolean") s[key] = d.settings[key];
+  }
   if (
     !["auto", "light", "dark"].includes(s.theme) ||
     !["kg", "lb"].includes(s.unit) ||
