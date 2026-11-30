@@ -80,7 +80,7 @@ let toastTimeout,
 const backups = createBackupTools({
   slug: "ultragym",
   name: "UltraGYM",
-  version: "1.1.10",
+  version: "1.1.11",
   records: () => ({
     exercises: state.exercises,
     workouts: state.workouts,
@@ -296,14 +296,15 @@ function resetDraft() {
 }
 function suggested() {
   const w = active(),
-    e = entryBy(w, currentEx),
-    idx = e?.sets.length || 0;
+    e = entryBy(w, currentEx);
+  // Carry forward the last set of this exercise in the active workout.
+  const last = e?.sets.at(-1);
+  if (last) return last;
   const past = M.sessions(state, currentEx, { includeBodyweight: false })
     .filter((s) => s.workout.id !== w?.id && s.workout.date <= w?.date)
     .at(-1);
-  // The corresponding previous-workout set is preferred, then the preceding
-  // current set, then the last available previous-workout set.
-  return past?.sets[idx] || e?.sets.at(-1) || past?.sets.at(-1) || null;
+  // For the first set, use the first set of the previous workout.
+  return past?.sets[0] || null;
 }
 function selectLiveExercise(id) {
   currentEx = id;

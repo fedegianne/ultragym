@@ -1,6 +1,6 @@
 # UltraGYM
 
-Version 1.1.10 — personal, offline-first strength training log. No accounts, backend or advertisements. Cloudflare Web Analytics collects aggregate usage statistics without accessing local workout records. Designed for iPhone Home Screen installation, with the same muted green palette as To Buy.
+Version 1.1.11 — personal, offline-first strength training log. No accounts, backend or advertisements. Cloudflare Web Analytics collects aggregate usage statistics without accessing local workout records. Designed for iPhone Home Screen installation, with the same muted green palette as To Buy.
 
 ## Run locally
 
@@ -108,3 +108,7 @@ Use the original bundled triple-beep WAV via HTML Audio, with Web Audio fallback
 ## Selectable alarm audio (1.1.10)
 
 Mix with music (default) uses Web Audio and transient audio sessions where supported. Media playback uses the cached WAV and Web Audio fallback, with automatic audio session selection. iOS mixing respects silent mode; media playback may interrupt music without resuming it. The first tap or key press during a visual rest alert dismisses the alert without activating underlying controls.
+
+## Last-set suggestions (1.1.11)
+
+Workout logging suggests the last set of the current exercise in the active workout. For its first set, it suggests the first set from the previous workout, or leaves fields empty if no history exists. The same suggestion is used for empty inputs and adjustment controls.

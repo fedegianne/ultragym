@@ -1,4 +1,4 @@
-const CACHE = "ultragym-v14-audio-modes";
+const CACHE = "ultragym-v15-last-set";
 const FILES = [
   "./",
   "./index.html",
