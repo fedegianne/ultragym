@@ -1,114 +1,300 @@
 # UltraGYM
 
-Version 1.1.11 — personal, offline-first strength training log. No accounts, backend or advertisements. Cloudflare Web Analytics collects aggregate usage statistics without accessing local workout records. Designed for iPhone Home Screen installation, with the same muted green palette as To Buy.
+Version 1.1.11 · Offline-first PWA.
 
-## Run locally
+**UltraGYM** is a personal strength training tracker designed to make workout logging, performance analysis and long-term progress tracking simple and customizable.
 
-Open a terminal in this folder and run:
+Record workouts, track repetition records, monitor strength relative to bodyweight and customize your exercise library without relying on subscriptions or online services.
 
-```sh
-python3 -m http.server 8002
-```
+Free, offline-capable and without accounts, advertisements or subscriptions.
 
-Open <http://localhost:8002/> in your browser. Don't open `index.html` directly: JavaScript modules and the service worker require a web origin. No npm installation or build step is needed. The app starts with an empty exercise library and no sample records.
+## Installation
 
-For an iPhone, use an HTTPS deployment (such as GitHub Pages). Data entered in localhost, a browser and an installed Home Screen app may be kept in different storage containers.
+**[Open UltraGYM](https://fedegianne.github.io/ultragym/)**
 
-## Deploy with GitHub Pages
+UltraGYM is a Progressive Web App (PWA) that can be installed directly on your device without using an app store.
 
-Create a new repository, e.g. `ultragym`. With GitHub CLI already authenticated, run these commands **inside this folder**, not its parent:
+### iPhone / iPad
 
-```sh
-git init -b main
-git add .
-git commit -m "Initial UltraGYM release"
-gh repo create ultragym --public --source=. --remote=origin --push
-```
+1. Open the app link in Safari.
+2. Tap the Share button.
+3. Select **Add to Home Screen**.
+4. Enable **Open as Web App**, if available.
+5. Tap **Add**.
 
-In the repository's Settings → Pages, select **Deploy from a branch**, branch `main`, folder `/ (root)`. Save. Once GitHub reports deployment complete, open the published address in Safari and choose Share → Add to Home Screen. Check the website works before adding it.
+### Android
 
-## What is implemented
+1. Open the app link in Chrome.
+2. Tap the three-dot menu.
+3. Select **Install app** or **Add to Home screen**.
+4. Confirm the installation.
 
-- Home: new/resume workout, latest bodyweight, last finished workout.
-- Workout: single-exercise logging with large weight/reps fields and LOG button, previous-set suggestions, set equipment, RPE/RIR, notes, live statistics and expandable graphs. Every logged set is persisted in IndexedDB. Current workout allows edits/deletion/additions, and finishing shows a summary and rep records.
-- Timer: tap the time to enter minutes and seconds (00:01–99:59), presets, ±30 seconds, start and stop/reset. Logging restarts the configured duration; switching exercises does not stop the timer. Remaining time is calculated from a stored deadline. During an active countdown, ±30 adjusts that countdown only; when stopped it adjusts the default duration. Three slow full-screen white pulses followed by a green glow indicate expiry until the next touch or key press. Reduced-motion mode skips the pulses. Triple-beep sound and visual alerts are enabled by default; vibration is optional on supported devices. Each alert can be switched independently in Settings. No wake lock. Background or locked-screen alarms are not guaranteed.
-- Six measurement types: weight × reps, bodyweight × reps (reps only), time, weight × time, distance (integer m or ft), weight × distance. Time is entered as integer minutes and seconds. Reps and distance reject fractional input; manually entered weights accept decimals.
-- Calendar: inspect, edit, delete or add past workouts; resume only today's sessions. If an unfinished workout is from another day, finish or discard it before starting a new one.
-- Records: favourites, exercise search, muscle-group filtering, exact-repetition records, Epley/Brzycki estimated 1RM, 1/2 years or all time; exercise graphs and session history. Graph windows: 1/3/6/12 months or all time. Equipment filters support any/with/without; imported sets with unknown gear are excluded from specific filters.
-- Bodyweight: optional dated records, notes, edits/deletion and graph. Relative graphs use the most recent bodyweight at or before each workout, and omit points with no eligible measurement. Tap the chart to select a nearby measurement and see its date, value and bodyweight measurement date when applicable. The bodyweight history initially shows the latest 50 measurements; Show more loads older entries. All graph points remain available.
-- Weighted bodyweight: set the “Include bodyweight in 1RM calculations” checkbox on a weight × reps exercise. Added load is logged, e1RM is calculated from total load minus bodyweight, and absolute/relative graphs use added load. Bodyweight-only exercises show rep records, not e1RM. Single repetitions use actual added weight.
-- Exercise library: customize name, measurement type, up to two customizable muscle groups, notes; merge compatible exercises, archive exercises or permanently delete them and their logged sets. Other exercises and workout records are preserved. Measurement types cannot be changed after sets exist, to prevent misinterpreting history. Weighted and unweighted variants are separate exercises.
-- Settings: light/dark/auto, kg/lb and m/ft, e1RM formula and cutoff, increment (only for adjustment buttons), built-in belt/straps/wrist wraps, custom equipment (archive or permanent deletion), editable muscle groups, JSON backup/restore and CSV export. Internal units are kg and metres, avoiding accumulated conversion error when changing display units.
-- Offline service worker caches every required resource locally. No external chart library or network-dependent asset.
+The app can also be used directly from a desktop browser.
 
-## Testing
+## Features
 
-A real browser integration test was attempted during creation, but the container's managed Chromium blocked local navigation. iPhone Safari and installed-PWA behaviour are not yet verified. Suggested smoke test before using the app as your only workout log:
+- Custom workout logging.
+- Customizable exercise library with six measurement types.
+- Previous performance suggestions.
+- Adjustable rest timer with visual, audio and optional vibration alerts.
+- Equipment tracking, including belt, straps and wrist wraps.
+- Optional RPE, RIR and set notes.
+- Interactive workout calendar.
+- Estimated one-repetition maximum (1RM).
+- Repetition-specific personal records.
+- Absolute and bodyweight-relative performance graphs.
+- Exercise history and favourite exercises.
+- Optional bodyweight tracking.
+- Customizable muscle groups and equipment.
+- Metric and imperial measurement units.
+- Automatic, light and dark appearance modes.
+- Offline functionality.
+- Local data storage with backup and restore.
+- CSV export of workout records.
 
-1. Start a custom workout and create Squat. Log 100 kg × 5; confirm volume, sets, reps, e1RM and the countdown. Log another suggested set, expand details, and try decimals in reps (they must be rejected).
-2. Tap the timer and enter 00:05; start, switch exercise, then check expiry and the visual highlight. Lock the phone for longer than the countdown and reopen it. Confirm the timer shows zero.
-3. Create a bodyweight-only exercise, timed exercise and distance exercise. Confirm only the relevant input fields appear. Edit and delete a completed set in Current workout.
-4. Reload with a workout in progress and resume it. Finish; inspect the calendar, records, graphs, favourites, bodyweight and equipment filters.
-5. Export JSON, restore it into a separate test instance, then verify all data. Try loading offline after the service worker is installed. Check light/dark appearance and Home Screen installation.
+## How to use
 
-## Code structure and updates
+### Home
 
-- `index.html`, `styles.css`: layout and styling.
-- `js/app.js`: UI, dialogs, workflows and timer.
-- `js/model.js`: data schema, validation, measurements, unit conversions and calculations.
-- `js/db.js`: IndexedDB snapshot persistence; write queue prevents out-of-order saves in the same instance.
-- `js/charts.js`: local SVG charts with date-scaled axes and selectable data points.
-- `sw.js`, `manifest.json`, `icons/`: installation and offline support.
-- `backup.js`: shared emergency export and settings UI.
+Start a new workout, resume an unfinished session, review your latest workout or record your bodyweight.
 
-For each functional or visual update, increment `CACHE` in `sw.js` (e.g. `ultragym-v3`), update the displayed version in Settings and commit/push. Reopening the installed app may be necessary to load the newly activated worker. Do not clear site data or uninstall an app holding your only copy of workout records. Export JSON regularly; JSON is the full backup, while CSV is a tabular set export.
+Bodyweight tracking is optional and independent of workout logging.
 
-This initial version is intended for one active browser/app instance at a time. Concurrent tabs do not coordinate data writes. No synchronization or automatic remote backup is implemented.
+### Workout
 
-## Deferred
+Select an existing exercise or create a new one directly from the exercise search.
 
-Predefined training programs (Starting Strength, Juggernaut, Reverse Juggernaut, 5/3/1) and custom weekly programs; HeavySet migration; plate calculator; muscle group training statistics; achievements. Workouts have a reserved program field for future integration. No assisted exercises, warm-up classification, supersets, duplicate workouts, separate workout templates or calorie tracking.
+Exercises support the following measurement types:
 
+| Measurement type | Example |
+|---|---|
+| Weight × reps | Bench press |
+| Bodyweight × reps | Pull-ups |
+| Time | Plank |
+| Weight × time | Weighted plank |
+| Distance | Walking |
+| Weight × distance | Farmer's walk |
+
+Enter the relevant measurements and press **LOG** to save a set.
+
+The logger suggests the most recent set performed during the current workout. For the first set of an exercise, it suggests the first set from its previous session, when available.
+
+Expand Set details to record equipment, RPE or RIR, and optional notes.
+
+Exercise statistics update as sets are logged. Tap Volume or Est. 1RM to display recent performance graphs.
+
+Open Current workout to review, edit or delete logged sets, add workout notes and finish the session.
+
+Sets are saved immediately, allowing unfinished workouts to be recovered after closing the app.
+
+### Rest timer
+
+Logging a set automatically restarts the rest countdown.
+
+Tap the timer to enter a custom duration, select a preset or adjust the time using the ±30-second buttons. The timer can also be started or stopped manually.
+
+Switching exercises does not interrupt the countdown.
+
+Available completion alerts include:
+
+- Full-screen white pulses followed by a persistent green glow.
+- Triple-beep audio alarm.
+- Vibration on supported devices.
+
+Alerts can be configured independently in Settings. Audio playback and vibration depend on browser and device support.
+
+Two audio playback modes are available: Mix with music and Media playback. Their behaviour may differ depending on silent mode, music playback and operating system restrictions.
+
+Background and locked-screen alarms are not guaranteed. The countdown remains accurate when the app is reopened.
+
+### Calendar
+
+Browse completed workouts using the monthly calendar.
+
+Previous workouts can be inspected, edited or deleted. Workouts can also be added manually to past dates.
+
+Only workouts recorded today can be resumed as active sessions.
+
+### Records
+
+Browse exercises and their best performances, search by name, filter by muscle group and pin favourite exercises to the top.
+
+Each exercise provides three sections:
+
+- **Rep records:** the best weight achieved for each recorded repetition count.
+- **Graphs:** estimated 1RM, heaviest weight, training volume, sets and repetitions, where applicable.
+- **History:** previous exercise sessions and their individual sets.
+
+Personal records can be displayed for the last year, last two years or all time.
+
+Graphs support 1-month, 3-month, 6-month, 1-year and all-time ranges.
+
+Applicable statistics can be displayed in absolute units or relative to historical bodyweight. Equipment filters allow comparisons between performances with and without specific equipment.
+
+Estimated 1RM is calculated using the selected Epley or Brzycki formula and a configurable repetition cutoff.
+
+### Exercises
+
+Create and customize exercises, including their names, measurement types, muscle groups and permanent notes.
+
+Weighted and unweighted bodyweight exercises are treated separately. Weighted bodyweight exercises can optionally include bodyweight in their estimated 1RM calculations.
+
+Exercises can be renamed, merged, archived or permanently deleted.
+
+Archiving preserves historical records. Merging combines compatible exercise histories. Permanent deletion removes the exercise and its associated sets.
+
+### Bodyweight
+
+Record, edit or delete dated bodyweight measurements and visualize changes over time.
+
+Relative strength calculations use the most recent bodyweight measurement available on or before the workout date.
+
+### Settings
+
+Customize appearance, measurement units, estimated 1RM calculations, weight adjustment increments, rest timer alerts, equipment and muscle groups.
+
+Settings also provides backup, restore and CSV export functionality.
+
+## Data and privacy
+
+All personal records are stored locally on your device using IndexedDB. No personal records are uploaded to an external database.
+
+The app does not require an account and does not automatically synchronize data between devices.
+
+Cloudflare Web Analytics is used to collect aggregate website usage statistics without accessing personal records stored within the app or using tracking cookies.
+
+For further information, see the [Cloudflare Privacy Policy](https://www.cloudflare.com/privacypolicy/).
+
+## Backup and restore
+
+Export your workouts, exercises, bodyweight measurements and settings as a JSON backup file from Settings.
+
+Previously exported files can be imported using Restore JSON. Restoring a backup replaces the current app data.
+
+CSV export is also available for analyzing workout records in external applications. JSON remains the complete backup format.
+
+**Always create a backup before:**
+
+- Removing or reinstalling the app.
+- Clearing browser or application storage.
+- Changing or resetting your device.
+
+Keep backup files in a safe location, such as iCloud Drive, Google Drive or your computer.
 
 ## Emergency backup reminder
 
-Settings → Data and backups offers a device-local reminder every day, every 7 days (default), every 30 days, or Never. The first reminder is due when records exist and no emergency export has been requested. Later reminders require both changed records and the selected interval to have elapsed. Later dismisses the reminder for the current launch/day. The app requests persistent browser storage where supported.
+Configure emergency backup reminders from Settings → Data and backups.
 
-The emergency export creates `ultragym-emergency.json` in the existing JSON backup format. Save it outside the app, preferably in Files or iCloud Drive, and replace the previous emergency file if prompted. The app cannot silently overwrite external files or verify that a download was saved. The displayed timestamp records the export request, not confirmation of a completed save. Normal dated exports are unchanged. Empty emergency exports are disabled; both backup types can be restored through Restore JSON. Reminder preferences and export fingerprints are stored separately on this device, not inside the exported records. Persistent storage is best effort, not a replacement for an external backup.
+Available frequencies are:
 
-## Performance update (1.1.3)
+- Every day.
+- Every 7 days (default).
+- Every 30 days.
+- Never.
 
-Records use temporary exercise indexes and sorted bodyweight lookups rather than scanning and sorting the full history repeatedly. Absolute statistics skip bodyweight lookups when not needed. Charts use a continuous SVG path, a single selectable interaction surface, and fewer markers for dense histories, with improved contrast in dark mode. All indexes are derived from current state; neither the database schema nor the JSON backup format has changed.
+A reminder appears when an initial backup is needed or when records have changed and the selected interval has elapsed.
 
+Emergency exports use the fixed filename `ultragym-emergency.json`, allowing the previous emergency backup to be replaced rather than creating multiple dated files.
 
-## Visual update (1.1.4)
+Save the file outside the app. Empty emergency exports are prevented.
 
-Recur light and dark colour palette; existing layout, icons, data and functionality unchanged.
+Both regular and emergency JSON backups can be restored using the same Restore JSON function.
 
-## Rest timer alerts (1.1.5)
+The app cannot automatically overwrite external files or verify that an export has been saved. The displayed export timestamp refers to the export request.
 
-Triple beep via Web Audio, optional vibration, independent visual alerts, and a sound test in Settings. Audio is unlocked by user interaction. Existing backups receive the new defaults automatically.
+## Code structure
 
-## iOS silent mode (1.1.6)
+UltraGYM is built using HTML, CSS, vanilla JavaScript, IndexedDB and Service Workers.
 
-Use the playback audio session when supported so the rest alarm can sound in silent mode. This may interrupt other media playback. Background and locked-screen restrictions still apply.
+No external dependencies or build tools are required.
 
-## Audio coexistence (1.1.7)
+- `index.html`, `styles.css`: application layout and styling.
+- `js/app.js`: interface and application workflows.
+- `js/model.js`: data structures, validation and calculations.
+- `js/db.js`: local database management.
+- `js/charts.js`: graph generation.
+- `backup.js`: backup exports and reminder management.
+- `sw.js`, `manifest.json`, `icons/`: offline support and installation.
 
-Request the transient audio session where supported and attempt to resume interrupted audio at alarm time, with a bounded recovery window. Other browsers retain standard Web Audio. Music coexistence and silent-mode playback depend on the browser and require device testing.
+## Planned features
 
-## Dynamic alarm audio session (1.1.8)
+- Predefined training programs, including Starting Strength, 5/3/1, Juggernaut and Reverse Juggernaut.
+- Custom weekly training programs.
+- Dedicated workout history import tools.
+- Plate calculator.
+- Muscle group training statistics.
+- Strength milestones and achievements.
 
-Prepare audio in transient mode, switch to playback only for the alarm, then restore transient mode on completion or failure. Browser support, silent-mode playback and music resumption require device testing. Other browsers retain standard Web Audio.
+## Updates
 
-## File-based alarm (1.1.9)
+After the first successful online launch, the app can be used without an internet connection.
 
-Use the original bundled triple-beep WAV via HTML Audio, with Web Audio fallback and no explicit audio-session switching. The audio file is cached offline. Silent mode and music coexistence require device testing.
+Updates are downloaded automatically when an internet connection is available. Reopening the app may be necessary to activate a new version.
 
-## Selectable alarm audio (1.1.10)
+Application updates normally preserve locally stored records.
 
-Mix with music (default) uses Web Audio and transient audio sessions where supported. Media playback uses the cached WAV and Web Audio fallback, with automatic audio session selection. iOS mixing respects silent mode; media playback may interrupt music without resuming it. The first tap or key press during a visual rest alert dismisses the alert without activating underlying controls.
+### v1.1.11
 
-## Last-set suggestions (1.1.11)
+- Improved workout suggestions using the last logged set of the current session.
+- First-set suggestions use the first set of the previous session.
 
-Workout logging suggests the last set of the current exercise in the active workout. For its first set, it suggests the first set from the previous workout, or leaves fields empty if no history exists. The same suggestion is used for empty inputs and adjustment controls.
+### v1.1.10
+
+- Selectable audio playback modes for rest timer alarms.
+- Improved dismissal of visual alerts to prevent accidental activation of underlying controls.
+
+### v1.1.9
+
+- Added a locally bundled triple-beep audio file with offline support and Web Audio fallback.
+
+### v1.1.8
+
+- Improved audio session management during rest timer alarms.
+
+### v1.1.7
+
+- Improved coexistence between alarm audio and music playback.
+
+### v1.1.6
+
+- Added playback audio session support for compatible devices in silent mode.
+
+### v1.1.5
+
+- Added audio and optional vibration alerts.
+- Independent alarm preferences and sound testing.
+
+### v1.1.4
+
+- Updated light and dark colour palettes.
+
+### v1.1.3
+
+- Optimized repetition record calculations and historical bodyweight lookups.
+- Improved mobile graph readability and performance.
+- Added progressive loading of bodyweight history.
+
+### v1.1.2
+
+- Added permanent exercise deletion.
+
+### v1.1.1
+
+- Added collapsible Settings sections.
+- Standardized application branding.
+
+### v1.1.0
+
+- Added external emergency backups and configurable reminders.
+- Standardized backup, privacy and appearance settings.
+
+### v1.0.1
+
+- Added customizable muscle groups.
+- Added permanent deletion of custom equipment.
+- Improved the full-screen visual rest timer alarm.
+- Added Cloudflare Web Analytics.
+
+### v1.0.0
+
+- Initial release with workout logging, exercise management, rest timer, calendar, records, graphs, bodyweight tracking and offline support.
