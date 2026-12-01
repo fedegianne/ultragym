@@ -1,6 +1,6 @@
 # UltraGYM
 
-Version 1.1.11 · Offline-first PWA.
+Version 1.2.0 · Offline-first PWA.
 
 **UltraGYM** is a personal strength training tracker designed to make workout logging, performance analysis and long-term progress tracking simple and customizable.
 
@@ -219,7 +219,7 @@ No external dependencies or build tools are required.
 ## Planned features
 
 - Predefined training programs, including Starting Strength, 5/3/1, Juggernaut and Reverse Juggernaut.
-- Custom weekly training programs.
+- Custom multi-week training programs with progression rules.
 - Dedicated workout history import tools.
 - Plate calculator.
 - Muscle group training statistics.
@@ -232,6 +232,12 @@ After the first successful online launch, the app can be used without an interne
 Updates are downloaded automatically when an internet connection is available. Reopening the app may be necessary to activate a new version.
 
 Application updates normally preserve locally stored records.
+
+### v1.2.0
+
+- Custom routines with named workout days, ordered exercises and set and repetition, duration or distance targets.
+- Guided routine workouts and suggested next workout day.
+- Clarified iOS alarm behaviour when mixing with music.
 
 ### v1.1.11
 

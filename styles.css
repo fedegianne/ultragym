@@ -844,3 +844,58 @@ td button {
 .settings-disclosure:not([open]) > .settings-disclosure-body {
   display: none;
 }
+
+/* Routine-specific controls; custom workout layout stays unchanged. */
+.routine-two {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+.hero .routine-start {
+  min-height: 48px;
+  font-weight: 650;
+}
+.hero .routine-manage {
+  background: transparent;
+  min-height: 40px;
+  font-size: 0.92rem;
+}
+.routine-two button {
+  padding-inline: 8px;
+}
+.routine-progress {
+  display: flex;
+  gap: 4px;
+}
+.routine-progress span {
+  height: 5px;
+  flex: 1;
+  border-radius: 4px;
+  background: var(--border);
+}
+.routine-progress .done {
+  background: var(--accent);
+}
+.routine-progress .current {
+  background: var(--accent);
+  opacity: 0.5;
+}
+.routine-editor-exercise {
+  display: grid;
+  gap: 7px;
+  padding-top: 9px;
+  border-top: 1px solid var(--border);
+}
+.routine-target-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: 8px;
+}
+.routine-target-fields input {
+  min-width: 0;
+  width: 100%;
+}
+.routine-suggested {
+  border: 2px solid var(--accent);
+}

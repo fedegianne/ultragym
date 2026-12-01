@@ -70,6 +70,8 @@ export const defaults = () => ({
   version: 1,
   exercises: [],
   workouts: [],
+  routines: [],
+  routineProgress: null,
   bodyweights: [],
   activeId: null,
   settings: {
@@ -476,5 +478,85 @@ export function validate(raw) {
     !(t.deadline === null || Number.isFinite(t.deadline))
   )
     fail();
-  return { ...d, ...raw, settings: s, timer: t };
+  const routines = raw.routines ?? [];
+  if (!Array.isArray(routines)) fail();
+  const routineIds = new Set();
+  const validateTargets = (entries) => {
+    if (!Array.isArray(entries)) fail();
+    const seen = new Set();
+    for (const e of entries) {
+      if (
+        !e ||
+        !exs.has(e.exerciseId) ||
+        seen.has(e.exerciseId) ||
+        !Number.isInteger(e.sets) ||
+        e.sets < 1 ||
+        e.sets > 999 ||
+        typeof e.target !== "string" ||
+        e.target.length > 60
+      )
+        fail();
+      seen.add(e.exerciseId);
+    }
+  };
+  for (const r of routines) {
+    if (
+      !r ||
+      typeof r.id !== "string" ||
+      routineIds.has(r.id) ||
+      typeof r.name !== "string" ||
+      !r.name.trim() ||
+      !Array.isArray(r.days) ||
+      typeof r.builtin !== "boolean"
+    )
+      fail();
+    routineIds.add(r.id);
+    const dayIds = new Set();
+    for (const day of r.days) {
+      if (
+        !day ||
+        typeof day.id !== "string" ||
+        dayIds.has(day.id) ||
+        typeof day.name !== "string" ||
+        !day.name.trim()
+      )
+        fail();
+      dayIds.add(day.id);
+      validateTargets(day.exercises);
+    }
+  }
+  for (const w of raw.workouts)
+    if (w.routine != null) {
+      const r = w.routine;
+      if (
+        typeof r.routineId !== "string" ||
+        typeof r.dayId !== "string" ||
+        typeof r.name !== "string" ||
+        typeof r.dayName !== "string" ||
+        typeof r.offer !== "boolean" ||
+        (r.currentId !== null && !exs.has(r.currentId)) ||
+        (r.anchorId !== null && !exs.has(r.anchorId))
+      )
+        fail();
+      validateTargets(r.exercises);
+    }
+  const progress = raw.routineProgress ?? null;
+  if (
+    progress !== null &&
+    (!progress ||
+      !routines.some(
+        (r) =>
+          r.id === progress.routineId &&
+          r.days.some((day) => day.id === progress.dayId),
+      ))
+  )
+    fail();
+  return {
+    ...d,
+    ...raw,
+    routines,
+    routineProgress: progress,
+    settings: s,
+    timer: t,
+  };
 }

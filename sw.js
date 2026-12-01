@@ -1,4 +1,4 @@
-const CACHE = "ultragym-v15-last-set";
+const CACHE = "ultragym-v16-routines";
 const FILES = [
   "./",
   "./index.html",
@@ -8,6 +8,7 @@ const FILES = [
   "./js/alarms.js",
   "./audio/triple-beep.wav",
   "./js/model.js",
+  "./js/routines.js",
   "./js/db.js",
   "./js/charts.js",
   "./manifest.json",

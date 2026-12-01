@@ -2,6 +2,7 @@ import * as alarms from "./alarms.js";
 import { createBackupTools } from "../backup.js";
 import { load, save } from "./db.js";
 import * as M from "./model.js";
+import * as R from "./routines.js";
 import { chart, chartClick, chartKey } from "./charts.js";
 const $ = (s) => document.querySelector(s),
   app = $("#app"),
@@ -72,6 +73,7 @@ let bwRange = "6",
   modalSubmit = null,
   modalInput = null,
   modalReturn = null;
+let routineDraft = null;
 let toastTimeout,
   saving = false,
   timerVisualDeadline = null,
@@ -80,16 +82,19 @@ let toastTimeout,
 const backups = createBackupTools({
   slug: "ultragym",
   name: "UltraGYM",
-  version: "1.1.11",
+  version: "1.2.0",
   records: () => ({
     exercises: state.exercises,
     workouts: state.workouts,
     bodyweights: state.bodyweights,
     gear: state.settings.gear,
     muscles: state.settings.muscles,
+    routines: state.routines,
+    routineProgress: state.routineProgress,
   }),
   hasRecords: () =>
     Boolean(
+      state.routines.length ||
       state.exercises.length ||
       state.bodyweights.length ||
       state.workouts.some(
@@ -206,6 +211,7 @@ function render() {
     settings: settingsPage,
     bodyweight: bodyweightPage,
     workoutDetail,
+    routines: routinesPage,
   };
   app.innerHTML = (pages[page] || home)();
   if (page === "home") backups.reminder(app);
@@ -226,7 +232,7 @@ function render() {
   ]
     .map(
       ([p, l]) =>
-        `<button data-action="nav" data-value="${p}" ${page === p || (p === "home" && ["workout", "bodyweight"].includes(page)) || (p === "calendar" && page === "workoutDetail") ? 'aria-current="page"' : ""}>${icon(p)}${l}</button>`,
+        `<button data-action="nav" data-value="${p}" ${page === p || (p === "home" && ["workout", "bodyweight", "routines"].includes(page)) || (p === "calendar" && page === "workoutDetail") ? 'aria-current="page"' : ""}>${icon(p)}${l}</button>`,
     )
     .join("");
   updateTimer();
@@ -248,7 +254,7 @@ function home() {
   return (
     pageTitle("Home") +
     `<small>${esc(new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" }))}</small>` +
-    `<section class="panel hero"><h2>${w ? "Workout in progress" : "Start workout"}</h2>${w ? `<p class="muted">${esc(M.dateLabel(w.date))} · ${workoutSummary(w)}</p>${btn(w.date === M.day() ? "Resume workout" : "Review unfinished workout", "resume-home", "wide")}` : btn("＋ Custom workout", "start", "wide")}</section>` +
+    `<section class="panel hero">${w ? `<h2>Workout in progress</h2><p class="muted">${esc(M.dateLabel(w.date))} · ${workoutSummary(w)}</p>${btn(w.date === M.day() ? "Resume workout" : "Review unfinished workout", "resume-home", "wide")}` : `<div class="routine-two"><h2>Start workout</h2>${btn("Manage routines", "manage-routines", "routine-manage")}</div><div class="routine-two">${btn("＋ Custom workout", "start", "routine-start")}${btn("Use routine ⌄", "use-routine", "routine-start")}</div>`}</section>` +
     panel(
       `<div class="row between"><h2>Bodyweight</h2>${btn("＋ Log weight", "bw-add", "link")}</div><button class="list-button" data-action="bw-page"><div class="grow stack compact"><div class="big">${bw ? `${mass(bw.weight)} ${unit()}` : "—"}</div><small>${bw ? esc(M.dateLabel(bw.date)) : "Optional · no measurements yet"}</small></div><span>›</span></button>`,
     ) +
@@ -265,6 +271,248 @@ function home() {
       : panel(empty("Your completed workouts will appear here.")))
   );
 }
+function routinesPage() {
+  return (
+    pageTitle("Manage routines", btn("Back", "nav", "", "home")) +
+    panel(btn("＋ Create routine", "routine-new", "primary wide")) +
+    `<h2>My routines</h2>` +
+    (state.routines.length
+      ? state.routines
+          .map((r) =>
+            panel(
+              `<strong>${esc(r.name)}</strong><small>${r.days.length} workout day(s) · ${r.days.reduce((n, d) => n + d.exercises.length, 0)} exercises${r.builtin ? " · Built-in" : ""}</small><div class="row wrap">${r.builtin ? "" : btn("Edit", "routine-edit", "", r.id)}${btn("Duplicate", "routine-copy", "", r.id)}${r.builtin ? "" : btn("Delete", "routine-delete", "danger", r.id)}</div>`,
+            ),
+          )
+          .join("")
+      : panel(empty("Create your first routine to get started.")))
+  );
+}
+function moveRoutineItem(items, i, delta) {
+  if (i < 0 || i + delta < 0 || i + delta >= items.length) return;
+  [items[i], items[i + delta]] = [items[i + delta], items[i]];
+}
+function targetLabel(ex) {
+  return M.hasReps(ex.type)
+    ? "Target reps (e.g. 8–12 or AMRAP)"
+    : M.hasTime(ex.type)
+      ? "Target duration (e.g. 60 s or 2 min)"
+      : "Target distance (e.g. 500 m)";
+}
+function routineEditor() {
+  const r = routineDraft;
+  if (!r) return;
+  const existing = state.routines.some((x) => x.id === r.id);
+  showModal(
+    `<form><h2>${existing ? "Edit routine" : "Create routine"}</h2><label>Routine name<input required maxlength="120" data-routine-field="name" value="${attr(r.name)}"></label><h3>Workout days</h3>${r.days
+      .map(
+        (d, i) =>
+          `<section class="panel routine-editor-day"><div class="row between"><strong>Day ${i + 1}</strong><div class="row">${i ? btn("↑", "routine-move-day", "flat", `${d.id}|-1`) : ""}${i < r.days.length - 1 ? btn("↓", "routine-move-day", "flat", `${d.id}|1`) : ""}${btn("Remove", "routine-remove-day", "danger flat", d.id)}</div></div><label>Day name<input required maxlength="120" data-routine-field="day" data-day="${attr(d.id)}" value="${attr(d.name)}"></label>${d.exercises
+            .map((e, j) => {
+              const ex = exBy(e.exerciseId);
+              return `<div class="routine-editor-exercise"><div class="row between"><strong class="grow">${esc(ex.name)}${ex.archived ? " (archived)" : ""}</strong><div class="row">${j ? btn("↑", "routine-move-exercise", "flat", `${d.id}|${e.exerciseId}|-1`) : ""}${j < d.exercises.length - 1 ? btn("↓", "routine-move-exercise", "flat", `${d.id}|${e.exerciseId}|1`) : ""}${btn("✕", "routine-remove-exercise", "danger flat", `${d.id}|${e.exerciseId}`)}</div></div><div class="routine-target-fields"><label>Sets<input type="number" min="1" max="999" required inputmode="numeric" data-routine-field="sets" data-day="${attr(d.id)}" data-ex="${attr(e.exerciseId)}" value="${attr(e.sets)}"></label><label>${targetLabel(ex)}<input maxlength="60" data-routine-field="target" data-day="${attr(d.id)}" data-ex="${attr(e.exerciseId)}" value="${attr(e.target)}" placeholder="Optional"></label></div></div>`;
+            })
+            .join(
+              "",
+            )}${btn("＋ Add exercise", "routine-add-exercise", "wide", d.id)}</section>`,
+      )
+      .join(
+        "",
+      )}${btn("＋ Add workout day", "routine-add-day", "wide")}${formActions("Save routine")}</form>`,
+    {
+      input: (event) => {
+        const t = event.target,
+          key = t.dataset.routineField;
+        if (!key) return;
+        if (key === "name") r.name = t.value;
+        else {
+          const d = r.days.find((d) => d.id === t.dataset.day);
+          if (key === "day") d.name = t.value;
+          else
+            d.exercises.find((e) => e.exerciseId === t.dataset.ex)[key] =
+              t.value;
+        }
+      },
+      onClose: () => {
+        routineDraft = null;
+      },
+      submit: async () => {
+        const saved = structuredClone(r);
+        saved.name = saved.name.trim();
+        if (!saved.name || !saved.days.length)
+          throw Error("Enter a routine name and add at least one workout day.");
+        if (
+          state.routines.some(
+            (x) =>
+              x.id !== saved.id &&
+              x.name.toLowerCase() === saved.name.toLowerCase(),
+          )
+        )
+          throw Error("A routine with that name already exists.");
+        for (const d of saved.days) {
+          d.name = d.name.trim();
+          if (!d.name || !d.exercises.length)
+            throw Error(
+              "Each workout day needs a name and at least one exercise.",
+            );
+          for (const e of d.exercises) {
+            e.sets = Number(e.sets);
+            e.target = e.target.trim();
+            if (!Number.isInteger(e.sets) || e.sets < 1 || e.sets > 999)
+              throw Error("Enter a valid set count (1–999).");
+            if (
+              M.hasReps(exBy(e.exerciseId).type) &&
+              e.target &&
+              !/^(?:[1-9]\d*(?:\s*[-–]\s*[1-9]\d*)?|AMRAP)$/i.test(e.target)
+            )
+              throw Error("Use a rep number, range (8–12), or AMRAP.");
+            const range = e.target.match(/^(\d+)\s*[-–]\s*(\d+)$/);
+            if (
+              M.hasReps(exBy(e.exerciseId).type) &&
+              range &&
+              Number(range[1]) > Number(range[2])
+            )
+              throw Error("The rep range must be in ascending order.");
+          }
+        }
+        const i = state.routines.findIndex((x) => x.id === saved.id);
+        if (i < 0) state.routines.push(saved);
+        else if (!state.routines[i].builtin) state.routines[i] = saved;
+        if (
+          state.routineProgress?.routineId === saved.id &&
+          !saved.days.some((d) => d.id === state.routineProgress.dayId)
+        )
+          state.routineProgress = null;
+        routineDraft = null;
+        closeModal();
+        await commit();
+        message("Routine saved");
+      },
+    },
+  );
+}
+function chooseRoutine() {
+  if (active()) {
+    resumeHome();
+    return;
+  }
+  showModal(
+    `<div class="stack"><div class="row between"><h2>Use routine</h2>${btn("✕", "close", "flat")}</div>${state.routines.length ? state.routines.map((r) => `<button class="list-button" data-action="routine-choose" data-value="${attr(r.id)}"><div class="grow stack compact"><strong>${esc(r.name)}</strong><small>${r.days.length} workout day(s)</small></div>›</button>`).join("") : empty("No routines yet.") + btn("Create your first routine", "manage-routines", "primary wide")}</div>`,
+  );
+}
+async function chooseRoutineDay(rid) {
+  const r = state.routines.find((r) => r.id === rid);
+  if (!r) return;
+  const suggestion = R.suggestedDay(r, state.routineProgress);
+  // Single-day routines still start immediately the first time.
+  if (r.days.length === 1 && r.days[0].exercises.length && !suggestion) {
+    await startRoutine(r.id, r.days[0].id);
+    return;
+  }
+  showModal(
+    `<div class="stack"><div class="row between"><h2>${esc(r.name)}</h2>${btn("Back", "use-routine", "")}</div>${suggestion ? `<div class="panel soft"><small>Last completed: ${esc(suggestion.last.name)}</small><strong>Suggested next: ${esc(suggestion.next.name)}</strong></div>` : `<small>Select a workout day.</small>`}${r.days.map((d) => `<button class="list-button ${suggestion?.next.id === d.id ? "routine-suggested" : ""}" data-action="routine-start" data-value="${attr(r.id + "|" + d.id)}" ${d.exercises.length ? "" : "disabled"}><div class="grow stack compact"><strong>${esc(d.name)}</strong><small>${d.exercises.length} exercise(s)${suggestion?.next.id === d.id ? " · Suggested" : ""}</small></div>Start ›</button>`).join("")}${btn("Cancel", "close")}</div>`,
+  );
+}
+async function startRoutine(rid, did) {
+  if (active()) {
+    closeModal();
+    resumeHome();
+    return;
+  }
+  const r = state.routines.find((r) => r.id === rid),
+    d = r?.days.find((d) => d.id === did);
+  if (!d?.exercises.length)
+    throw Error("This workout day has no exercises. Edit the routine first.");
+  const w = M.newWorkout();
+  w.routine = R.snapshot(r, d);
+  state.workouts.push(w);
+  state.activeId = w.id;
+  state.timer.deadline = null;
+  page = "workout";
+  workoutView = "log";
+  closeModal();
+  selectLiveExercise(w.routine.currentId);
+  await commit();
+  window.scrollTo(0, 0);
+}
+function routineHeader(w) {
+  const r = w.routine,
+    done = r.exercises.length - R.remainingExercises(w).length;
+  const i = r.exercises.findIndex((e) => e.exerciseId === currentEx);
+  return panel(
+    `<strong>${esc(r.name)} · ${esc(r.dayName)}</strong><div class="row between"><small>${i < 0 ? "Additional exercise" : `Exercise ${i + 1} of ${r.exercises.length}`}</small><small>${done}/${r.exercises.length} completed</small></div><div class="routine-progress" aria-label="${done} of ${r.exercises.length} exercises completed">${r.exercises.map((e) => `<span class="${R.completedSets(w, e.exerciseId) >= e.sets ? "done" : e.exerciseId === currentEx ? "current" : ""}"></span>`).join("")}</div>`,
+  );
+}
+function routineTarget(w, ex) {
+  const t = R.targetFor(w, ex.id);
+  return t?.target
+    ? `<small class="routine-target">Target ${M.hasReps(ex.type) ? "reps" : M.hasTime(ex.type) ? "duration" : "distance"}: ${esc(t.target)}</small>`
+    : "";
+}
+function routinePickerOrder(w, id) {
+  const i = w.routine.exercises.findIndex((e) => e.exerciseId === id);
+  return i < 0 ? Number.MAX_SAFE_INTEGER : i;
+}
+function routineOffer(w) {
+  const r = w.routine,
+    next = R.nextTarget(w),
+    t = R.targetFor(w, currentEx);
+  if (!r.offer || !t || R.completedSets(w, currentEx) < t.sets) return "";
+  const remaining = R.remainingExercises(w);
+  return panel(
+    `<strong>Target sets completed!</strong><p>${next ? `Switch to ${esc(exBy(next.exerciseId).name)}?` : remaining.length ? "Review remaining exercises or finish?" : "Finish workout?"}</p><div class="routine-two">${btn("Keep training", "routine-continue")}${btn(next ? "Next exercise" : remaining.length ? "Review remaining" : "Finish", "routine-next", "primary")}</div>`,
+  );
+}
+function routineNavigation(w) {
+  const next = R.nextTarget(w);
+  const label = next
+    ? "Next exercise →"
+    : R.remainingExercises(w).length
+      ? "Review remaining"
+      : "Finish workout";
+  return `<div class="routine-two">${btn(label, "routine-next", "primary")}${btn("＋ Add / switch exercise", "picker")}</div>`;
+}
+async function advanceRoutine() {
+  const w = active();
+  if (!w?.routine) return;
+  const r = w.routine,
+    target = R.targetFor(w, currentEx),
+    next = R.nextTarget(w);
+  const left = target ? target.sets - R.completedSets(w, currentEx) : 0;
+  if (
+    left > 0 &&
+    !confirm(
+      `You have ${left} target set(s) remaining for ${exBy(currentEx).name}. Continue anyway?`,
+    )
+  )
+    return;
+  r.offer = false;
+  if (next) {
+    selectLiveExercise(next.exerciseId);
+    await commit();
+    window.scrollTo(0, 0);
+  } else {
+    await commit();
+    if (R.remainingExercises(w).length) {
+      showModal(
+        `<div class="stack"><h2>Remaining exercises</h2>${R.remainingExercises(
+          w,
+        )
+          .map((e) =>
+            btn(
+              `${esc(exBy(e.exerciseId).name)} · ${R.completedSets(w, e.exerciseId)}/${e.sets} sets`,
+              "routine-return",
+              "wide",
+              e.exerciseId,
+            ),
+          )
+          .join(
+            "",
+          )}${btn("Finish anyway", "finish", "primary wide")}${btn("Keep training", "close")}</div>`,
+      );
+    } else finishDialog(w);
+  }
+}
+
 async function startWorkout() {
   if (active()) {
     resumeHome();
@@ -308,6 +556,12 @@ function suggested() {
 }
 function selectLiveExercise(id) {
   currentEx = id;
+  if (active()?.routine) {
+    const r = active().routine;
+    if (r.currentId !== id) r.offer = false;
+    r.currentId = id;
+    if (R.targetFor(active(), id)) r.anchorId = id;
+  }
   workoutView = "log";
   logGraph = "";
   resetDraft();
@@ -326,7 +580,11 @@ function restoreActive() {
   if (!w) return;
   page = "workout";
   workoutView = "log";
-  selectLiveExercise(w.exercises.at(-1)?.exerciseId || null);
+  selectLiveExercise(
+    w.routine
+      ? w.routine.currentId || w.routine.exercises[0]?.exerciseId || null
+      : w.exercises.at(-1)?.exerciseId || null,
+  );
   render();
   if (!currentEx) openPicker({ kind: "live" });
 }
@@ -573,6 +831,7 @@ function workout() {
     );
   const top =
     pageTitle("Workout", btn("Finish", "finish", "primary")) +
+    (w.routine ? routineHeader(w) : "") +
     segments(
       [
         ["log", "Log exercise"],
@@ -588,7 +847,9 @@ function workout() {
       panel(
         `<label>Workout notes<textarea id="live-workout-notes">${esc(w.notes)}</textarea></label>`,
       ) +
-      btn("＋ Add / switch exercise", "picker", "wide")
+      (w.routine
+        ? routineNavigation(w)
+        : btn("＋ Add / switch exercise", "picker", "wide"))
     );
   const ex = exBy(currentEx);
   if (!ex)
@@ -621,13 +882,15 @@ function workout() {
     top +
     `<button class="list-button" data-action="picker"><h1 class="grow ellipsis">${esc(ex.name)}</h1><span>⌄</span></button>` +
     (ex.notes ? `<small class="notes">${esc(ex.notes)}</small>` : "") +
+    (w.routine ? routineTarget(w, ex) : "") +
     statCards(ex, st) +
     graph +
     timerCard() +
     panel(
-      `<div class="log-layout"><div class="log-fields">${liveFields(ex)}${btn(`Set details ${detailsOpen ? "⌃" : "⌄"}${draft.gear.length ? ` · ${draft.gear.length}` : ""}`, "toggle-details", "flat")}</div><div class="log-right"><button class="primary log-button" data-action="log">LOG</button><small>${sets.length} sets logged</small></div></div>${detailsOpen ? '<hr class="divider">' + setDetails() : ""}`,
+      `<div class="log-layout"><div class="log-fields">${liveFields(ex)}${btn(`Set details ${detailsOpen ? "⌃" : "⌄"}${draft.gear.length ? ` · ${draft.gear.length}` : ""}`, "toggle-details", "flat")}</div><div class="log-right"><button class="primary log-button" data-action="log">LOG</button><small>${w.routine && R.targetFor(w, ex.id) ? `Sets: ${sets.length}/${R.targetFor(w, ex.id).sets}` : `${sets.length} sets logged`}</small></div></div>${detailsOpen ? '<hr class="divider">' + setDetails() : ""}`,
     ) +
-    `<div class="row between wrap">${btn("Exercise notes", "live-ex-notes", "link")}${btn("Rep records", "live-records", "link")}${btn("History", "live-history", "link")}</div>${btn("＋ Add / switch exercise", "picker", "wide")}`
+    (w.routine ? routineOffer(w) : "") +
+    `<div class="row between wrap">${btn("Exercise notes", "live-ex-notes", "link")}${btn("Rep records", "live-records", "link")}${btn("History", "live-history", "link")}</div>${w.routine ? routineNavigation(w) : btn("＋ Add / switch exercise", "picker", "wide")}`
   );
 }
 function parseDigits(v, min = 1) {
@@ -693,6 +956,10 @@ async function logSet() {
     w.exercises.push(entry);
   }
   entry.sets.push(x);
+  if (w.routine) {
+    const target = R.targetFor(w, ex.id);
+    if (target && entry.sets.length === target.sets) w.routine.offer = true;
+  }
   state.timer = {
     duration: state.settings.rest,
     deadline: Date.now() + state.settings.rest * 1000,
@@ -705,7 +972,15 @@ async function logSet() {
   saving = true;
   try {
     await commit();
-    message(record ? "Set logged · New record" : "Set logged");
+    message(
+      w.routine?.offer
+        ? record
+          ? "Target sets completed · New record"
+          : "Target sets completed"
+        : record
+          ? "Set logged · New record"
+          : "Set logged",
+    );
   } finally {
     saving = false;
   }
@@ -831,7 +1106,10 @@ function openPicker(context) {
   pickerContext = context;
   showModal(
     `<div class="stack"><div class="row between"><h2>Select exercise</h2>${btn("✕", "close", "flat")}</div><input id="picker-search" type="search" placeholder="Search or create exercise" autocomplete="off"><div id="picker-results" class="stack"></div></div>`,
-    { input: () => renderPicker() },
+    {
+      input: () => renderPicker(),
+      onClose: context.kind === "routine" ? routineEditor : null,
+    },
   );
   renderPicker();
 }
@@ -843,10 +1121,16 @@ function renderPicker() {
       : workoutBy(pickerContext?.workoutId);
   const list = state.exercises
     .filter(
-      (e) => !e.archived && e.name.toLowerCase().includes(q.toLowerCase()),
+      (e) =>
+        (!e.archived ||
+          (pickerContext?.kind === "live" && R.targetFor(w, e.id))) &&
+        e.name.toLowerCase().includes(q.toLowerCase()),
     )
     .sort(
       (a, b) =>
+        (pickerContext?.kind === "live" && w?.routine
+          ? routinePickerOrder(w, a.id) - routinePickerOrder(w, b.id)
+          : 0) ||
         Number(!!entryBy(w, b.id)) - Number(!!entryBy(w, a.id)) ||
         sortName(a, b),
     );
@@ -858,7 +1142,7 @@ function renderPicker() {
       ? list
           .map(
             (e) =>
-              `<button class="list-button" data-action="picker-select" data-value="${attr(e.id)}"><div class="grow stack compact"><strong>${esc(e.name)}</strong><small>${esc(M.TYPES[e.type])}${entryBy(w, e.id)?.sets.length ? ` · ${entryBy(w, e.id).sets.length} sets` : ""}</small></div>›</button>`,
+              `<button class="list-button" data-action="picker-select" data-value="${attr(e.id)}"><div class="grow stack compact"><strong>${esc(e.name)}</strong><small>${esc(M.TYPES[e.type])}${pickerContext?.kind === "live" && R.targetFor(w, e.id) ? ` · ${R.completedSets(w, e.id)}/${R.targetFor(w, e.id).sets} sets${R.completedSets(w, e.id) >= R.targetFor(w, e.id).sets ? " ✓" : ""}` : entryBy(w, e.id)?.sets.length ? ` · ${entryBy(w, e.id).sets.length} sets` : ""}</small></div>›</button>`,
           )
           .join("")
       : empty("No matching exercises. Type a name to create one."));
@@ -868,7 +1152,14 @@ async function pickExercise(id) {
   closeModal();
   if (ctx.kind === "live") {
     selectLiveExercise(id);
+    if (active()?.routine) await persist();
     render();
+  } else if (ctx.kind === "routine") {
+    const day = routineDraft?.days.find((d) => d.id === ctx.dayId);
+    if (day && !day.exercises.some((e) => e.exerciseId === id))
+      day.exercises.push(R.newTarget(id));
+    else if (day) message("Exercise already in this day");
+    routineEditor();
   } else openSetEditor(workoutBy(ctx.workoutId), exBy(id));
 }
 function openExerciseEditor(ex = null, fromPicker = false, name = "") {
@@ -883,6 +1174,10 @@ function openExerciseEditor(ex = null, fromPicker = false, name = "") {
         row.hidden = el.value !== "weight";
         row.style.display = row.hidden ? "none" : "";
       },
+      onClose:
+        fromPicker && pickerContext?.kind === "routine"
+          ? () => openPicker(pickerContext)
+          : null,
       submit: async (f) => {
         const n = String(f.get("name")).trim();
         if (!n) throw Error("Enter an exercise name.");
@@ -1043,7 +1338,7 @@ function newPRs(w) {
 function finishDialog(w) {
   const prs = newPRs(w);
   showModal(
-    `<form><h2>Finish workout</h2><p>${esc(M.dateLabel(w.date))}</p><p>${workoutSummary(w)} · ${w.exercises.reduce((a, e) => a + e.sets.reduce((n, s) => n + (s.reps || 0), 0), 0)} reps</p>${w.exercises
+    `<form><h2>Finish workout</h2>${w.routine && R.remainingExercises(w).length ? `<p class="muted">${R.remainingExercises(w).length} planned exercise(s) have sets remaining. You can still finish this workout.</p>` : ""}<p>${esc(M.dateLabel(w.date))}</p><p>${workoutSummary(w)} · ${w.exercises.reduce((a, e) => a + e.sets.reduce((n, s) => n + (s.reps || 0), 0), 0)} reps</p>${w.exercises
       .filter((e) => e.sets.length)
       .map(
         (e) =>
@@ -1059,6 +1354,7 @@ function finishDialog(w) {
         w.notes = f.get("notes");
         w.status = "finished";
         w.finishedAt = Date.now();
+        R.recordCompletion(state, w);
         state.activeId = null;
         state.timer.deadline = null;
         closeModal();
@@ -1427,7 +1723,12 @@ function mergeDialog(source) {
       submit: async (f) => {
         const target = exBy(f.get("target"));
         if (!target) return;
-        if (!confirmDelete(`Merge ${source.name} into ${target.name}?`)) return;
+        if (
+          !confirmDelete(
+            `Merge ${source.name} into ${target.name}?${R.hasExerciseReference(state, source.id) ? " Routine references will also be updated; duplicate exercises within a day will be combined." : ""}`,
+          )
+        )
+          return;
         for (const w of state.workouts) {
           const old = entryBy(w, source.id);
           if (!old) continue;
@@ -1442,6 +1743,7 @@ function mergeDialog(source) {
             w.exercises = w.exercises.filter((e) => e !== old);
           } else old.exerciseId = target.id;
         }
+        R.updateExerciseReferences(state, source.id, target.id);
         target.favourite = target.favourite || source.favourite;
         state.exercises = state.exercises.filter((e) => e.id !== source.id);
         if (currentEx === source.id) currentEx = target.id;
@@ -1551,7 +1853,7 @@ function settingsPage() {
           ["media", "Media playback"],
         ],
         s.restAudioMode,
-      )}</select></label><small>Mix with music respects silent mode on iPhone. Media playback can sound in silent mode, but may interrupt music without resuming it.</small>${alarms.soundSupported ? "" : "<small>Sound is not supported by this browser.</small>"}<label class="check"><input type="checkbox" data-setting="restVibration" ${s.restVibration && alarms.vibrationSupported ? "checked" : ""} ${alarms.vibrationSupported ? "" : "disabled"}>Vibration</label>${alarms.vibrationSupported ? "" : "<small>Vibration is not supported by this device or browser.</small>"}<label class="check"><input type="checkbox" data-setting="restVisual" ${s.restVisual ? "checked" : ""}>Visual alert</label>${alarms.soundSupported ? btn("Test alarm", "test-alarm", "wide") : ""}<small>Sound and vibration may not work while the app is suspended or the screen is locked.</small>`,
+      )}</select></label><small>Mix with music: Plays alongside music. On iOS, silent mode may mute the alarm when using the phone speaker. Media playback can sound in silent mode, but may interrupt music without resuming it.</small>${alarms.soundSupported ? "" : "<small>Sound is not supported by this browser.</small>"}<label class="check"><input type="checkbox" data-setting="restVibration" ${s.restVibration && alarms.vibrationSupported ? "checked" : ""} ${alarms.vibrationSupported ? "" : "disabled"}>Vibration</label>${alarms.vibrationSupported ? "" : "<small>Vibration is not supported by this device or browser.</small>"}<label class="check"><input type="checkbox" data-setting="restVisual" ${s.restVisual ? "checked" : ""}>Visual alert</label>${alarms.soundSupported ? btn("Test alarm", "test-alarm", "wide") : ""}<small>Sound and vibration may not work while the app is suspended or the screen is locked.</small>`,
     ) +
     settingsDisclosure(
       "equipment",
@@ -1713,6 +2015,116 @@ async function action(a, v) {
     case "close":
       dismissModal();
       break;
+    case "manage-routines":
+      closeModal();
+      navigate("routines");
+      break;
+    case "use-routine":
+      chooseRoutine();
+      break;
+    case "routine-choose":
+      await chooseRoutineDay(v);
+      break;
+    case "routine-start": {
+      const [rid, did] = v.split("|");
+      await startRoutine(rid, did);
+      break;
+    }
+    case "routine-new":
+      routineDraft = R.newRoutine();
+      routineDraft.days.push(R.newDay("Day A"));
+      routineEditor();
+      break;
+    case "routine-edit": {
+      const r = state.routines.find((r) => r.id === v && !r.builtin);
+      if (r) {
+        routineDraft = structuredClone(r);
+        routineEditor();
+      }
+      break;
+    }
+    case "routine-copy": {
+      const r = state.routines.find((r) => r.id === v);
+      if (!r) break;
+      routineDraft = structuredClone(r);
+      routineDraft.id = M.id();
+      routineDraft.builtin = false;
+      routineDraft.name += " (copy)";
+      for (const d of routineDraft.days) d.id = M.id();
+      routineEditor();
+      break;
+    }
+    case "routine-delete": {
+      const r = state.routines.find((r) => r.id === v && !r.builtin);
+      if (
+        !r ||
+        !confirmDelete(`Delete ${r.name}? Logged workouts are preserved.`)
+      )
+        break;
+      state.routines = state.routines.filter((x) => x !== r);
+      if (state.routineProgress?.routineId === v) state.routineProgress = null;
+      await commit();
+      break;
+    }
+    case "routine-add-day":
+      routineDraft.days.push(
+        R.newDay(
+          `Day ${routineDraft.days.length < 26 ? String.fromCharCode(65 + routineDraft.days.length) : routineDraft.days.length + 1}`,
+        ),
+      );
+      routineEditor();
+      break;
+    case "routine-remove-day":
+      if (confirmDelete("Remove this workout day from the routine?")) {
+        routineDraft.days = routineDraft.days.filter((d) => d.id !== v);
+        routineEditor();
+      }
+      break;
+    case "routine-add-exercise":
+      openPicker({ kind: "routine", dayId: v });
+      break;
+    case "routine-remove-exercise": {
+      const [did, eid] = v.split("|");
+      const d = routineDraft.days.find((d) => d.id === did);
+      d.exercises = d.exercises.filter((e) => e.exerciseId !== eid);
+      routineEditor();
+      break;
+    }
+    case "routine-move-day": {
+      const [did, delta] = v.split("|");
+      moveRoutineItem(
+        routineDraft.days,
+        routineDraft.days.findIndex((d) => d.id === did),
+        Number(delta),
+      );
+      routineEditor();
+      break;
+    }
+    case "routine-move-exercise": {
+      const [did, eid, delta] = v.split("|");
+      const items = routineDraft.days.find((d) => d.id === did).exercises;
+      moveRoutineItem(
+        items,
+        items.findIndex((e) => e.exerciseId === eid),
+        Number(delta),
+      );
+      routineEditor();
+      break;
+    }
+    case "routine-continue":
+      if (active()?.routine) {
+        active().routine.offer = false;
+        await commit();
+      }
+      break;
+    case "routine-return":
+      closeModal();
+      selectLiveExercise(v);
+      await commit();
+      break;
+    case "routine-next":
+      await advanceRoutine();
+      break;
     case "start":
       await startWorkout();
       break;
@@ -1756,6 +2168,7 @@ async function action(a, v) {
       break;
     case "select-live":
       selectLiveExercise(v);
+      if (active()?.routine) await persist();
       render();
       break;
     case "toggle-details":
@@ -1854,6 +2267,7 @@ async function action(a, v) {
       if (!s || !confirmDelete("Delete this set?")) break;
       const entry = entryBy(w, e.id);
       entry.sets = entry.sets.filter((x) => x.id !== s.id);
+      if (w.routine && w.routine.currentId === e.id) w.routine.offer = false;
       await commit();
       break;
     }
@@ -1967,15 +2381,20 @@ async function action(a, v) {
       );
       if (
         !confirmDelete(
-          `Permanently delete ${e.name}?${entries.length ? ` This removes its ${count} logged set(s) and exercise notes from ${entries.length} workout(s), including its records and graphs. Other exercises and workouts are preserved.` : ""} This cannot be undone without a backup.`,
+          `Permanently delete ${e.name}?${entries.length ? ` This removes its ${count} logged set(s) and exercise notes from ${entries.length} workout(s), including its records and graphs. Other exercises and workouts are preserved.` : ""}${R.hasExerciseReference(state, v) ? " It will also be removed from routines." : ""} This cannot be undone without a backup.`,
         )
       )
         break;
+      R.updateExerciseReferences(state, v);
       M.deleteExercise(state, v);
       if (currentEx === v) {
-        currentEx = null;
-        logGraph = "";
-        resetDraft();
+        if (active()?.routine?.currentId)
+          selectLiveExercise(active().routine.currentId);
+        else {
+          currentEx = null;
+          logGraph = "";
+          resetDraft();
+        }
       }
       if (recordId === v) recordId = null;
       closeModal();
