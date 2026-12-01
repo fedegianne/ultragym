@@ -82,7 +82,7 @@ let toastTimeout,
 const backups = createBackupTools({
   slug: "ultragym",
   name: "UltraGYM",
-  version: "1.2.0",
+  version: "1.2.1",
   records: () => ({
     exercises: state.exercises,
     workouts: state.workouts,
@@ -237,6 +237,11 @@ function render() {
     .join("");
   updateTimer();
 }
+function workoutName(w) {
+  return w.routine
+    ? `${w.routine.name} · ${w.routine.dayName}`
+    : "Custom workout";
+}
 function workoutSummary(w) {
   return `${w.exercises.filter((e) => e.sets.length).length} exercises · ${countSets(w)} sets`;
 }
@@ -261,7 +266,7 @@ function home() {
     `<h2>Last workout</h2>` +
     (last
       ? panel(
-          `<button class="list-button" data-action="view-workout" data-value="${attr(last.id)}"><div class="grow stack compact"><strong>${esc(M.dateLabel(last.date))}</strong><span>${esc(
+          `<button class="list-button" data-action="view-workout" data-value="${attr(last.id)}"><div class="grow stack compact"><strong>${esc(M.dateLabel(last.date))} · ${esc(workoutName(last))}</strong><span>${esc(
             last.exercises
               .filter((e) => e.sets.length)
               .map((e) => exBy(e.exerciseId)?.name)
@@ -1400,7 +1405,7 @@ function calendar() {
       ? ws
           .map((w) =>
             panel(
-              `<button class="list-button" data-action="view-workout" data-value="${attr(w.id)}"><div class="grow stack compact"><strong>${w.status === "active" ? "Unfinished workout" : "Workout"}</strong><span>${esc(
+              `<button class="list-button" data-action="view-workout" data-value="${attr(w.id)}"><div class="grow stack compact"><strong>${esc(workoutName(w))}${w.status === "active" ? " · Unfinished" : ""}</strong><span>${esc(
                 w.exercises
                   .filter((e) => e.sets.length)
                   .map((e) => exBy(e.exerciseId).name)
