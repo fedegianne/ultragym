@@ -854,6 +854,11 @@ td button {
 }
 .hero .routine-start {
   min-height: 48px;
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
   font-weight: 650;
 }
 .hero .routine-manage {

@@ -1,4 +1,4 @@
-const CACHE = "ultragym-v17-workout-labels";
+const CACHE = "ultragym-v18-home-button-height";
 const FILES = [
   "./",
   "./index.html",
