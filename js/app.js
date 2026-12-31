@@ -3,6 +3,7 @@ import { createBackupTools } from "../backup.js";
 import { load, save } from "./db.js";
 import * as M from "./model.js";
 import * as R from "./routines.js";
+import * as C from "./recap.js";
 import { chart, chartClick, chartKey } from "./charts.js";
 const $ = (s) => document.querySelector(s),
   app = $("#app"),
@@ -74,6 +75,10 @@ let bwRange = "6",
   modalInput = null,
   modalReturn = null;
 let routineDraft = null;
+let openRoutineDays = new Set();
+let recapId = null,
+  recapBack = "home";
+let recapExpanded = new Set();
 let toastTimeout,
   saving = false,
   timerVisualDeadline = null,
@@ -82,7 +87,7 @@ let toastTimeout,
 const backups = createBackupTools({
   slug: "ultragym",
   name: "UltraGYM",
-  version: "1.2.2",
+  version: "1.2.3",
   records: () => ({
     exercises: state.exercises,
     workouts: state.workouts,
@@ -128,8 +133,8 @@ const gearName = (id) =>
   state.settings.gear.find((g) => g.id === id)?.name || "Unknown equipment";
 const sortName = (a, b) =>
   a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
-const pageTitle = (title, action = "") =>
-  `<div class="row between"><h1>${esc(title)}</h1>${action}</div>`;
+const pageTitle = (title, action = "", logo = true) =>
+  `<div class="row between section-heading"><h1>${logo ? '<img class="section-logo" src="./icons/icon-192.png" alt="">' : ""}<span>${esc(title)}</span></h1>${action}</div>`;
 const bodyweightFor = (w) => M.bodyweightAt(state, w.date)?.weight ?? null;
 const message = (text) => {
   const t = $("#toast");
@@ -212,8 +217,12 @@ function render() {
     bodyweight: bodyweightPage,
     workoutDetail,
     routines: routinesPage,
+    recap: recapPage,
   };
   app.innerHTML = (pages[page] || home)();
+  if (page === "recap")
+    for (const d of app.querySelectorAll("details[data-recap-ex]"))
+      d.open = recapExpanded.has(d.dataset.recapEx);
   if (page === "home") backups.reminder(app);
   if (page === "settings") {
     for (const section of app.querySelectorAll(
@@ -232,7 +241,7 @@ function render() {
   ]
     .map(
       ([p, l]) =>
-        `<button data-action="nav" data-value="${p}" ${page === p || (p === "home" && ["workout", "bodyweight", "routines"].includes(page)) || (p === "calendar" && page === "workoutDetail") ? 'aria-current="page"' : ""}>${icon(p)}${l}</button>`,
+        `<button data-action="nav" data-value="${p}" ${page === p || (p === "home" && (["workout", "bodyweight", "routines"].includes(page) || (page === "recap" && recapBack === "home"))) || (p === "calendar" && (page === "workoutDetail" || (page === "recap" && recapBack === "workoutDetail"))) ? 'aria-current="page"' : ""}>${icon(p)}${l}</button>`,
     )
     .join("");
   updateTimer();
@@ -308,17 +317,17 @@ function routineEditor() {
   if (!r) return;
   const existing = state.routines.some((x) => x.id === r.id);
   showModal(
-    `<form><h2>${existing ? "Edit routine" : "Create routine"}</h2><label>Routine name<input required maxlength="120" data-routine-field="name" value="${attr(r.name)}"></label><h3>Workout days</h3>${r.days
+    `<form novalidate><h2>${existing ? "Edit routine" : "Create routine"}</h2><label>Routine name<input required maxlength="120" data-routine-field="name" value="${attr(r.name)}"></label><h3>Workout days</h3>${r.days
       .map(
         (d, i) =>
-          `<section class="panel routine-editor-day"><div class="row between"><strong>Day ${i + 1}</strong><div class="row">${i ? btn("↑", "routine-move-day", "flat", `${d.id}|-1`) : ""}${i < r.days.length - 1 ? btn("↓", "routine-move-day", "flat", `${d.id}|1`) : ""}${btn("Remove", "routine-remove-day", "danger flat", d.id)}</div></div><label>Day name<input required maxlength="120" data-routine-field="day" data-day="${attr(d.id)}" value="${attr(d.name)}"></label>${d.exercises
+          `<details class="panel routine-editor-day" data-routine-day="${attr(d.id)}" ${openRoutineDays.has(d.id) ? "open" : ""}><summary><span class="grow"><strong data-day-heading>${esc(d.name || `Day ${i + 1}`)}</strong><small>${d.exercises.length} exercise${d.exercises.length === 1 ? "" : "s"}</small></span></summary><div class="routine-day-body"><div class="row between"><strong>Day ${i + 1}</strong><div class="row">${i ? btn("↑", "routine-move-day", "flat", `${d.id}|-1`) : ""}${i < r.days.length - 1 ? btn("↓", "routine-move-day", "flat", `${d.id}|1`) : ""}${btn("Remove", "routine-remove-day", "danger flat", d.id)}</div></div><label>Day name<input required maxlength="120" data-routine-field="day" data-day="${attr(d.id)}" value="${attr(d.name)}"></label>${d.exercises
             .map((e, j) => {
               const ex = exBy(e.exerciseId);
               return `<div class="routine-editor-exercise"><div class="row between"><strong class="grow">${esc(ex.name)}${ex.archived ? " (archived)" : ""}</strong><div class="row">${j ? btn("↑", "routine-move-exercise", "flat", `${d.id}|${e.exerciseId}|-1`) : ""}${j < d.exercises.length - 1 ? btn("↓", "routine-move-exercise", "flat", `${d.id}|${e.exerciseId}|1`) : ""}${btn("✕", "routine-remove-exercise", "danger flat", `${d.id}|${e.exerciseId}`)}</div></div><div class="routine-target-fields"><label>Sets<input type="number" min="1" max="999" required inputmode="numeric" data-routine-field="sets" data-day="${attr(d.id)}" data-ex="${attr(e.exerciseId)}" value="${attr(e.sets)}"></label><label>${targetLabel(ex)}<input maxlength="60" data-routine-field="target" data-day="${attr(d.id)}" data-ex="${attr(e.exerciseId)}" value="${attr(e.target)}" placeholder="Optional"></label></div></div>`;
             })
             .join(
               "",
-            )}${btn("＋ Add exercise", "routine-add-exercise", "wide", d.id)}</section>`,
+            )}${btn("＋ Add exercise", "routine-add-exercise", "wide", d.id)}</div></details>`,
       )
       .join(
         "",
@@ -331,8 +340,13 @@ function routineEditor() {
         if (key === "name") r.name = t.value;
         else {
           const d = r.days.find((d) => d.id === t.dataset.day);
-          if (key === "day") d.name = t.value;
-          else
+          if (key === "day") {
+            d.name = t.value;
+            const heading = t
+              .closest("details")
+              ?.querySelector("[data-day-heading]");
+            if (heading) heading.textContent = d.name || "Unnamed day";
+          } else
             d.exercises.find((e) => e.exerciseId === t.dataset.ex)[key] =
               t.value;
         }
@@ -1366,8 +1380,123 @@ function finishDialog(w) {
         page = "home";
         await commit();
         message("Workout saved");
+        showModal(
+          `<h2>Workout completed</h2><p>${esc(workoutName(w))}</p><div class="stack">${btn("View recap", "view-recap", "primary wide", w.id)}${btn("Back to home", "close", "wide")}</div>`,
+        );
       },
     },
+  );
+}
+function recapPage() {
+  const w = workoutBy(recapId);
+  if (!w || w.status !== "finished")
+    return (
+      pageTitle("Workout recap", btn("Back", "recap-back")) +
+      panel(empty("Workout unavailable."))
+    );
+  const prior = C.priorWorkouts(state, w),
+    same = C.routineReference(prior, w);
+  const number = (v, key, ex) => {
+    if (!Number.isFinite(v)) return "—";
+    if (key === "seconds" || key === "bestTime") return M.durationText(v);
+    const u =
+      key === "volume"
+        ? ex.type === "weighttime"
+          ? `${unit()}·s`
+          : ex.type === "weightdistance"
+            ? `${unit()}·${distanceUnit()}`
+            : unit()
+        : ["top", "rm", "weight"].includes(key)
+          ? unit()
+          : ["distance", "bestDistance"].includes(key)
+            ? distanceUnit()
+            : ["reps", "bestReps"].includes(key)
+              ? "reps"
+              : "";
+    const n = key === "weight" ? mass(v) : metricValue({ [key]: v }, key, ex);
+    return `${n}${u ? " " + u : ""}`;
+  };
+  const delta = (a, b, key, ex) => {
+    if (!Number.isFinite(a) || !Number.isFinite(b))
+      return '<span class="muted">—</span>';
+    const d = a - b;
+    const txt = number(Math.abs(d), key, ex);
+    return `<span class="${d > 1e-8 ? "recap-up" : d < -1e-8 ? "recap-down" : "muted"}">${d > 1e-8 ? "+" : d < -1e-8 ? "−" : ""}${esc(txt)}</span>`;
+  };
+  const entries = w.exercises.filter((e) => e.sets.length);
+  const cards = entries
+    .map((entry) => {
+      const ex = exBy(entry.exerciseId);
+      if (!ex) return "";
+      const ref = C.exerciseReference(prior, same, ex.id),
+        prev = ref ? entryBy(ref, ex.id).sets : [];
+      const cur = M.stats(entry.sets, ex, bodyweightFor(w), state.settings),
+        old = ref
+          ? M.stats(prev, ex, bodyweightFor(ref), state.settings)
+          : null;
+      const keys = C.metricKeys(ex.type);
+      const summaryKeys = keys.filter(([k]) =>
+        ["sets", "top", "reps", "seconds", "distance", "rm"].includes(k),
+      );
+      const summary = old
+        ? summaryKeys
+            .filter(
+              ([k]) =>
+                Number.isFinite(cur[k]) &&
+                Number.isFinite(old[k]) &&
+                Math.abs(cur[k] - old[k]) > 1e-8,
+            )
+            .map(
+              ([k, l]) =>
+                `<span>${esc(l)} ${delta(cur[k], old[k], k, ex)}</span>`,
+            )
+            .join("")
+        : "";
+      const prs = C.personalRecords(prior, ex, entry.sets);
+      const bestSet = (sets, workout) => {
+        if (!sets.length || ex.type !== "weight") return null;
+        const score = (x) =>
+          M.estimated(x, ex, bodyweightFor(workout), state.settings);
+        const eligible = sets.filter((x) => Number.isFinite(score(x)));
+        return (eligible.length ? eligible : sets).reduce((a, b) => {
+          const diff = eligible.length
+            ? score(b) - score(a)
+            : b.weight - a.weight;
+          return diff > 0 || (diff === 0 && b.reps > a.reps) ? b : a;
+        });
+      };
+      const bestNow = bestSet(entry.sets, w),
+        bestOld = ref ? bestSet(prev, ref) : null;
+      const bestMetric = bestNow
+        ? `<div class="recap-metric"><small>Best set</small><strong>${esc(M.formatSet(bestNow, ex, state.settings))}</strong>${bestOld ? `<small>Previous: ${esc(M.formatSet(bestOld, ex, state.settings))}</small>` : ""}<small>By est. 1RM, or max weight if unavailable</small></div>`
+        : "";
+      const metrics = keys
+        .map(
+          ([k, l]) =>
+            `<div class="recap-metric"><small>${esc(l)}</small><strong>${esc(number(cur[k], k, ex))}</strong>${old ? `<small>Previous: ${esc(number(old[k], k, ex))}</small>${delta(cur[k], old[k], k, ex)}` : ""}</div>`,
+        )
+        .join("");
+      const rows = Array.from(
+        { length: Math.max(entry.sets.length, prev.length) },
+        (_, i) => {
+          const n = entry.sets[i],
+            o = prev[i];
+          const changes =
+            n && o
+              ? C.setKeys(ex.type)
+                  .map((k) => delta(n[k], o[k], k, ex))
+                  .join("")
+              : `<span class="muted">${!n ? "Not performed" : ref ? "Additional set" : "—"}</span>`;
+          return `<div class="recap-set"><span class="muted">${i + 1}</span><span>${o ? esc(M.formatSet(o, ex, state.settings)) : "—"}</span><span>${n ? esc(M.formatSet(n, ex, state.settings)) : "—"}</span><div class="recap-changes">${changes}</div></div>`;
+        },
+      ).join("");
+      return `<details class="panel recap-exercise" data-recap-ex="${attr(ex.id)}"><summary><span class="grow"><strong>${esc(ex.name)}</strong><span class="recap-summary">${old ? summary || '<span class="muted">' + (C.sameSets(entry.sets, prev, ex.type) ? "Unchanged" : "Set distribution changed") + "</span>" : '<span class="muted">No previous sets</span>'}${prs.length ? '<span class="recap-pr">☆ New record</span>' : ""}</span></span></summary><div class="recap-body"><small>${ref ? `Compared with ${esc(M.dateLabel(ref.date))} · ${esc(workoutName(ref))}${same && ref !== same ? " (exercise history)" : ""}` : "First recorded session for this exercise."}</small><div class="recap-metrics">${metrics}${bestMetric}</div>${prs.length ? `<div class="recap-pr"><strong>New personal records</strong>${prs.map((x) => `<small>☆ ${esc(M.formatSet(x, ex, state.settings))}</small>`).join("")}</div>` : ""}<h3>Set-by-set comparison</h3><div class="recap-set recap-set-head"><small>#</small><small>Previous</small><small>Current</small><small>Change</small></div>${rows}</div></details>`;
+    })
+    .join("");
+  return (
+    pageTitle("Workout recap", btn("Back", "recap-back")) +
+    `<h2>${esc(workoutName(w))}</h2><small>${esc(M.dateLabel(w.date))}</small><small>${same ? `Compared with ${esc(M.dateLabel(same.date))} · ${esc(workoutName(same))}` : "Compared with earlier exercise history, where available."}</small>` +
+    (cards || panel(empty("No sets recorded.")))
   );
 }
 function calendar() {
@@ -1400,6 +1529,7 @@ function calendar() {
     pageTitle(
       M.dateLabel(selectedDay),
       selectedDay <= M.day() ? btn("＋ Add", "add-past", "", selectedDay) : "",
+      false,
     ) +
     (ws.length
       ? ws
@@ -1427,7 +1557,7 @@ function workoutDetail() {
     `<div class="row between">${btn("‹ Calendar", "nav", "link", "calendar")}<small>${w.status === "active" ? "In progress" : "Completed"}</small></div>` +
     pageTitle(M.dateLabel(w.date)) +
     panel(
-      `<div class="row between"><h2>Workout</h2><small>${workoutSummary(w)}</small></div><div class="row wrap">${btn("Edit details", "edit-workout-meta", "", w.id)}${w.date === M.day() ? btn("Resume", "resume-workout", "primary", w.id) : ""}${btn("Delete", "discard-workout", "danger", w.id)}</div>${w.notes ? `<p class="notes">${esc(w.notes)}</p>` : ""}`,
+      `<div class="row between"><h2>Workout</h2><small>${workoutSummary(w)}</small></div><div class="row wrap">${w.status === "finished" ? btn("View recap", "view-recap", "primary", w.id) : ""}${btn("Edit details", "edit-workout-meta", "", w.id)}${w.date === M.day() ? btn("Resume", "resume-workout", "primary", w.id) : ""}${btn("Delete", "discard-workout", "danger", w.id)}</div>${w.notes ? `<p class="notes">${esc(w.notes)}</p>` : ""}`,
     ) +
     workoutEntries(w, false) +
     btn("＋ Add exercise / set", "past-picker", "wide", w.id)
@@ -2013,6 +2143,19 @@ function resolveSet(v) {
 }
 async function action(a, v) {
   switch (a) {
+    case "view-recap": {
+      const w = workoutBy(v);
+      if (!w || w.status !== "finished") break;
+      recapId = v;
+      recapBack = page === "workoutDetail" ? "workoutDetail" : "home";
+      recapExpanded = new Set();
+      closeModal();
+      navigate("recap");
+      break;
+    }
+    case "recap-back":
+      navigate(recapBack);
+      break;
     case "nav":
       closeModal();
       navigate(v);
@@ -2038,12 +2181,14 @@ async function action(a, v) {
     case "routine-new":
       routineDraft = R.newRoutine();
       routineDraft.days.push(R.newDay("Day A"));
+      openRoutineDays = new Set([routineDraft.days[0].id]);
       routineEditor();
       break;
     case "routine-edit": {
       const r = state.routines.find((r) => r.id === v && !r.builtin);
       if (r) {
         routineDraft = structuredClone(r);
+        openRoutineDays = new Set();
         routineEditor();
       }
       break;
@@ -2056,6 +2201,7 @@ async function action(a, v) {
       routineDraft.builtin = false;
       routineDraft.name += " (copy)";
       for (const d of routineDraft.days) d.id = M.id();
+      openRoutineDays = new Set();
       routineEditor();
       break;
     }
@@ -2077,6 +2223,7 @@ async function action(a, v) {
           `Day ${routineDraft.days.length < 26 ? String.fromCharCode(65 + routineDraft.days.length) : routineDraft.days.length + 1}`,
         ),
       );
+      openRoutineDays.add(routineDraft.days.at(-1).id);
       routineEditor();
       break;
     case "routine-remove-day":
@@ -2086,6 +2233,7 @@ async function action(a, v) {
       }
       break;
     case "routine-add-exercise":
+      openRoutineDays.add(v);
       openPicker({ kind: "routine", dayId: v });
       break;
     case "routine-remove-exercise": {
@@ -2578,6 +2726,21 @@ window.addEventListener(
     if (dismissKey !== e.code) return;
     consumeAlertEvent(e);
     dismissKey = null;
+  },
+  true,
+);
+document.addEventListener(
+  "toggle",
+  (e) => {
+    const d = e.target;
+    if (d.matches?.("details[data-routine-day]") && modal.contains(d)) {
+      if (d.open) openRoutineDays.add(d.dataset.routineDay);
+      else openRoutineDays.delete(d.dataset.routineDay);
+    }
+    if (d.matches?.("details[data-recap-ex]") && app.contains(d)) {
+      if (d.open) recapExpanded.add(d.dataset.recapEx);
+      else recapExpanded.delete(d.dataset.recapEx);
+    }
   },
   true,
 );

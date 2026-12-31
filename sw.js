@@ -1,4 +1,4 @@
-const CACHE = "ultragym-v18-home-button-height";
+const CACHE = "ultragym-v1.2.3";
 const FILES = [
   "./",
   "./index.html",
@@ -9,6 +9,7 @@ const FILES = [
   "./audio/triple-beep.wav",
   "./js/model.js",
   "./js/routines.js",
+  "./js/recap.js",
   "./js/db.js",
   "./js/charts.js",
   "./manifest.json",

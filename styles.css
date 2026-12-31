@@ -904,3 +904,300 @@ td button {
 .routine-suggested {
   border: 2px solid var(--accent);
 }
+
+/* Compact section headers and spacing. Keep ordinary inputs at 16px on iOS
+   to avoid the browser zooming on focus, and preserve small text sizes. */
+body {
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+main {
+  padding-top: calc(12px + env(safe-area-inset-top));
+  gap: 10px;
+  grid-template-columns: minmax(0, 1fr);
+}
+main > *,
+dialog form > * {
+  min-width: 0;
+  max-width: 100%;
+}
+.section-heading {
+  flex-wrap: wrap;
+}
+.section-heading h1 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 150px;
+}
+.section-heading h1 span {
+  min-width: 0;
+}
+.section-logo {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  flex: none;
+  object-fit: contain;
+}
+h1 {
+  font-size: 27px;
+}
+h2 {
+  font-size: 19px;
+}
+h3 {
+  font-size: 15px;
+}
+.panel {
+  padding: 11px;
+  gap: 8px;
+}
+.hero {
+  padding: 15px;
+}
+.row,
+.actions,
+.routine-two {
+  gap: 6px;
+}
+.stack,
+dialog form,
+.common-settings-card {
+  gap: 8px;
+}
+.compact {
+  gap: 4px;
+}
+button {
+  padding: 7px 10px;
+}
+input:not([type="checkbox"]),
+textarea,
+select {
+  padding: 8px;
+}
+.big {
+  font-size: 26px;
+}
+.metric {
+  font-size: 18px;
+}
+.stat .metric {
+  font-size: clamp(14px, 4.5vw, 20px);
+}
+.log-layout,
+.timer-layout {
+  gap: 8px;
+}
+.log-fields,
+.log-right {
+  gap: 6px;
+}
+.log-field {
+  padding: 6px;
+}
+.log-field input,
+.log-field .time-value {
+  font-size: 21px;
+  padding: 6px 2px;
+}
+.log-field button {
+  font-size: 19px;
+}
+.log-button {
+  font-size: 23px;
+}
+.timer-number {
+  font-size: clamp(30px, 9.5vw, 43px);
+}
+dialog {
+  padding: 14px;
+}
+.common-settings-card {
+  padding: 12px;
+}
+.common-settings-card h2,
+.settings-disclosure > summary h2 {
+  font-size: 17px;
+}
+.settings-disclosure[open] > .settings-disclosure-body {
+  gap: 8px;
+  margin-top: 10px;
+  padding-top: 10px;
+}
+.routine-editor-exercise {
+  gap: 6px;
+  padding-top: 8px;
+}
+.routine-target-fields {
+  gap: 6px;
+}
+.routine-editor-day,
+.recap-exercise {
+  display: block;
+}
+.routine-editor-day > summary,
+.recap-exercise > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  cursor: pointer;
+  list-style: none;
+}
+.routine-editor-day > summary::-webkit-details-marker,
+.recap-exercise > summary::-webkit-details-marker {
+  display: none;
+}
+.routine-editor-day > summary::after,
+.recap-exercise > summary::after {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-right: 2px solid var(--muted);
+  border-bottom: 2px solid var(--muted);
+  transform: rotate(45deg);
+  flex: none;
+  margin: 0 3px 4px;
+}
+.routine-editor-day[open] > summary::after,
+.recap-exercise[open] > summary::after {
+  transform: rotate(225deg);
+  margin-bottom: -4px;
+}
+.routine-editor-day > summary:focus-visible,
+.recap-exercise > summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+.routine-editor-day > summary small {
+  display: block;
+}
+.routine-day-body,
+.recap-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  padding-top: 8px;
+  margin-top: 6px;
+  border-top: 1px solid var(--border);
+}
+.recap-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 9px;
+  font-size: 12px;
+  margin-top: 3px;
+}
+.recap-up,
+.recap-pr {
+  color: var(--accent);
+}
+.recap-down {
+  color: var(--danger);
+}
+.recap-pr small {
+  display: block;
+  color: inherit;
+}
+.recap-metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+}
+.recap-metric {
+  min-width: 0;
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  background: var(--bg);
+  padding: 7px;
+  border-radius: 8px;
+  font-size: 13px;
+}
+.recap-set {
+  display: grid;
+  grid-template-columns: minmax(16px, 0.35fr) repeat(3, minmax(0, 1fr));
+  align-items: start;
+  gap: 4px;
+  font-size: 12px;
+  padding: 6px 0;
+  border-top: 1px solid var(--border);
+}
+.recap-set > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.recap-set-head {
+  border-top: 0;
+  padding-bottom: 0;
+}
+.recap-set-head small {
+  font-size: 11px;
+}
+.recap-changes {
+  display: grid;
+  gap: 2px;
+}
+.recap-body .muted {
+  font-size: inherit;
+}
+.recap-summary .muted {
+  font-size: inherit;
+}
+@media (min-width: 600px) {
+  .log-field input,
+  .log-field .time-value {
+    font-size: 27px;
+  }
+  .log-button {
+    font-size: 30px;
+  }
+  .stat .metric {
+    font-size: 21px;
+  }
+  .recap-set {
+    font-size: 14px;
+    gap: 8px;
+  }
+}
+@media (max-width: 360px) {
+  .panel {
+    padding: 9px;
+  }
+  .log-field {
+    padding: 5px;
+  }
+  .log-field input {
+    font-size: 18px;
+  }
+  .recap-metric {
+    padding: 5px;
+  }
+  .recap-set {
+    gap: 3px;
+  }
+}
+/* Existing records tables can wrap values instead of widening their panels. */
+.table-wrap {
+  min-width: 0;
+  max-width: 100%;
+}
+.table-wrap table {
+  table-layout: fixed;
+}
+.table-wrap th,
+.table-wrap td {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  padding: 7px 3px;
+}
+.table-wrap th:last-child,
+.table-wrap td:last-child {
+  width: 39px;
+}
+.table-wrap td button {
+  width: 100%;
+  padding: 4px;
+}
